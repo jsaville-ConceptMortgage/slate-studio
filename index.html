@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Slate studio recorder</title>
-<meta name="claude:search" content="Slate is a personal video studio: answer interview questions and get scripts with several hook options, plan a month of short videos on an idea board and calendar, write a hook and key talking points for each, then record yourself in the browser with a teleprompter that scrolls the hook and shows one note at a time. Takes are kept in a library, then joined, trimmed and captioned in a simple video editor with pause cutting and optional Claude smart edits, and exported for Reels, TikTok or YouTube. Similar to a teleprompter app or creator studio.">
+<meta name="claude:search" content="Slate is a personal video studio: answer interview questions and get scripts with several hook options, plan a month of short videos on an idea board and calendar, write a hook and key talking points for each, then record yourself in the browser with a teleprompter that scrolls the hook and shows one note at a time. Takes are kept in a library, or imported, then joined, trimmed and given word-by-word captions in a simple video editor with pause cutting and optional Claude smart edits, and exported for Reels, TikTok or YouTube. Similar to a teleprompter app or creator studio.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600;700;800&family=Playfair+Display:ital,wght@1,500&display=swap" rel="stylesheet">
 <style>
 :root{color-scheme:dark;--bg:#111214;--panel:#1a1c1f;--line:#2c2f34;--ink:#f1f0ec;--dim:#a3a6ad;--tally:#ff3b30;--chalk:#e9e4d8;--blue:#4c8dff}
 *{box-sizing:border-box;min-width:0}
@@ -169,6 +169,7 @@ a.btn{display:inline-flex;align-items:center;min-height:40px;padding:0 10px;font
           <label for="pf-role">What you do</label><input id="pf-role" placeholder="e.g. Personal trainer in Denver">
           <label for="pf-aud">Who you help</label><input id="pf-aud" placeholder="e.g. Busy parents over 40">
           <label for="pf-diff">What makes you different</label><input id="pf-diff">
+          <label for="pf-ex">A script that sounds like you</label><textarea id="pf-ex" rows="4" placeholder="Paste the words from a video you liked. Claude copies its rhythm and structure."></textarea>
           <label for="pf-tone">Tone</label><select id="pf-tone"><option>Friendly and down to earth</option><option>Expert and clear</option><option>Bold and direct</option><option>Calm and reassuring</option></select>
         </div>
         <div class="box">
@@ -255,7 +256,7 @@ a.btn{display:inline-flex;align-items:center;min-height:40px;padding:0 10px;font
   </section>
 
   <section class="view" id="v-takes">
-    <div class="row" style="margin-bottom:14px"><h2 style="font-size:28px;margin-right:auto">Takes</h2><select id="tfilter" style="width:auto"></select><button id="tstar" aria-pressed="false">Starred only</button></div>
+    <div class="row" style="margin-bottom:14px"><h2 style="font-size:28px;margin-right:auto">Takes</h2><select id="tfilter" style="width:auto"></select><button id="tstar" aria-pressed="false">Starred only</button><label class="btn" for="timport" style="min-height:44px;cursor:pointer">Import video</label><input id="timport" type="file" accept="video/*" multiple hidden></div>
     <div class="takes" id="takes"></div>
   </section>
   <section class="view" id="v-edit">
@@ -295,6 +296,9 @@ a.btn{display:inline-flex;align-items:center;min-height:40px;padding:0 10px;font
         <div class="box">
           <h3>Captions</h3>
           <div class="row"><label class="chk" style="margin:0"><input type="checkbox" id="capon" checked> Burn in captions</label><select id="cappos" style="width:auto;margin-left:auto"><option value="low">Low</option><option value="mid">Middle</option></select></div>
+          <div class="two" style="margin-top:8px"><div><label for="capstyle" style="margin-top:0">Caption style</label><select id="capstyle"><option value="bold">Word by word</option><option value="classic">Classic</option></select></div>
+          <div><label class="chk" style="margin-top:28px"><input type="checkbox" id="ezoom"> Punch-in on cuts</label></div></div>
+          <p class="muted" style="margin:6px 0 0">Wrap a word in *stars* to make it pop in big yellow script.</p>
           <p class="muted" id="capnote" style="margin:6px 0 0"></p>
           <div id="caplist"></div>
           <div class="row" style="margin-top:8px"><button class="sm" id="capadd">Add at playhead</button><button class="sm" id="capscript">Use script lines</button></div>
@@ -559,6 +563,10 @@ async function renderTakes(){
     <div class="row" style="margin-top:8px"><button class="star" data-star="${t.id}" aria-pressed="${t.star}">${t.star?'Starred':'Star'}</button><a class="btn" href="${u}" download="${esc(name)}">Download</a><button data-edit="${t.id}">Edit</button><button data-del="${t.id}">Delete</button></div></div></div>`}).join('');
 }
 $('#tfilter').onchange=renderTakes;
+$('#timport').onchange=async e=>{const fs=[...e.target.files];for(const f of fs){const u=URL.createObjectURL(f),v=document.createElement('video');v.preload='metadata';v.src=u;
+  await new Promise(r=>{v.onloadedmetadata=r;v.onerror=r;setTimeout(r,8000)});const dur=isFinite(v.duration)?v.duration:0,a=v.videoWidth&&v.videoHeight?(v.videoWidth<v.videoHeight?'9:16':v.videoWidth===v.videoHeight?'1:1':'16:9'):'9:16';URL.revokeObjectURL(u);
+  await db.put({id:uid(),vid:null,title:f.name.replace(/\.[^.]+$/,''),created:Date.now(),dur,type:f.type||'video/mp4',star:false,aspect:a,imported:true,caps:[],marks:[],blob:f})}
+  e.target.value='';toast(fs.length+' video'+(fs.length>1?'s':'')+' imported');renderTakes()};
 $('#tstar').onclick=()=>{starOnly=!starOnly;$('#tstar').setAttribute('aria-pressed',starOnly);renderTakes()};
 $('#takes').onclick=async e=>{const s=e.target.closest('[data-star]'),d=e.target.closest('[data-del]'),ed=e.target.closest('[data-edit]');
   if(ed){await addClip(ed.dataset.edit);show('edit');return}
@@ -568,7 +576,7 @@ $('#takes').onclick=async e=>{const s=e.target.closest('[data-star]'),d=e.target
 /* ---------- editor ---------- */
 const ecv=$('#ecv'),ex=ecv.getContext('2d'),ev=document.createElement('video');ev.playsInline=true;ev.preload='auto';
 const bcv=document.createElement('canvas'),bx=bcv.getContext('2d');
-let seq=store.get('seq',{clips:[],fmt:'9:16',fit:'fill',cap:true,pos:'low'});
+let seq=store.get('seq',{clips:[],fmt:'9:16',fit:'fill',cap:true,pos:'low'});if(!seq.style)seq.style='bold';if(seq.zoom==null)seq.zoom=true;
 const saveQ=()=>store.set('seq',seq);
 const turl=new Map();
 let eci=0,eplaying=false,eloading=false,exporting=false,erec=null,echunks=[],eactx=null,edest=null,elastUrl=null;
@@ -586,19 +594,35 @@ async function loadClip(i,local=0){
   if(ev.dataset.u!==tk.u){ev.dataset.u=tk.u;ev.src=tk.u;await once(ev,'loadeddata',4000)}
   ev.currentTime=Math.max(0,c.in+local);await once(ev,'seeked',1500);eloading=false;drawE();markSel();
 }
-function capAt(c,t){if(!seq.cap||!c)return'';for(const g of c.caps){if(t>=g.s&&t<g.e){const w=g.t.split(/\s+/).filter(Boolean),n=Math.max(1,Math.ceil(w.length/4)),k=Math.min(n-1,Math.floor((t-g.s)/(g.e-g.s)*n));return w.slice(k*4,k*4+4).join(' ')}}return''}
+function capAt(c,t){if(!seq.cap||!c)return null;for(const g of c.caps){if(t>=g.s&&t<g.e){
+    const w=g.t.split(/\s+/).filter(Boolean);if(!w.length)return null;const wt=w.map(x=>x.replace(/\*/g,'').length+2),sum=wt.reduce((a,b)=>a+b,0);
+    let acc=0,k=0;const f=(t-g.s)/(g.e-g.s);for(let i=0;i<w.length;i++){if(acc/sum<=f)k=i;acc+=wt[i]}
+    const hasEm=w.some(x=>/^\*.+\*[,.!?]*$/.test(x)),size=hasEm?5:4,c0=Math.floor(k/size)*size;
+    return {words:w.slice(c0,c0+size),k:k-c0,em:hasEm}}}return null}
+function drawCap(cap,W,H){
+  const base=Math.round(Math.min(W,H)*0.042);ex.textBaseline='alphabetic';ex.textAlign='left';
+  if(seq.style==='classic'){const fs=Math.round(Math.min(W,H)*0.068),txt=cap.words.join(' ').replace(/\*/g,'');ex.font=`700 ${fs}px "Space Grotesk", Inter, sans-serif`;ex.textAlign='center';ex.textBaseline='middle';ex.lineJoin='round';
+    const lines=[];let l='';for(const w of txt.split(' ')){const tr=l?l+' '+w:w;if(ex.measureText(tr).width>W*0.84&&l){lines.push(l);l=w}else l=tr}lines.push(l);
+    const y0=(seq.pos==='mid'?H*0.5:H*0.76)-(lines.length-1)*fs*0.6;lines.forEach((ln,i)=>{const y=y0+i*fs*1.2;ex.lineWidth=fs*0.2;ex.strokeStyle='#000';ex.strokeText(ln,W/2,y);ex.fillStyle='#fff';ex.fillText(ln,W/2,y)});return}
+  const items=cap.words.map((raw,i)=>{const em=/^\*.+\*[,.!?]*$/.test(raw);const txt=raw.replace(/\*/g,'');
+    const fs=em?base*2.6:cap.em?base*1.35:base;const font=em?`italic 500 ${fs}px "Playfair Display", Georgia, serif`:`800 ${fs}px Inter, sans-serif`;
+    const t=cap.em?txt:txt.toUpperCase();ex.font=font;return {t,font,fs,em,w:ex.measureText(t+' ').width,on:i<=cap.k,show:cap.em?i<=cap.k:true}});
+  const lines=[[]];let lw=0;for(const it of items){if(lw+it.w>W*0.84&&lines[lines.length-1].length){lines.push([]);lw=0}lines[lines.length-1].push(it);lw+=it.w}
+  const lh=lines.map(l=>Math.max(...l.map(x=>x.fs))*1.05),tot=lh.reduce((a,b)=>a+b,0);let y=(seq.pos==='mid'?H*0.5:H*0.74)-tot/2;
+  if(!cap.em){const wmax=Math.max(...lines.map(l=>l.reduce((a,x)=>a+x.w,0)));ex.fillStyle='rgba(0,0,0,0.38)';const px=base*0.7;
+    ex.beginPath();ex.roundRect?ex.roundRect(W/2-wmax/2-px,y-base*0.35,wmax+px*1.6,tot+base*0.5,base*0.6):ex.rect(W/2-wmax/2-px,y-base*0.35,wmax+px*1.6,tot+base*0.5);ex.fill()}
+  ex.shadowColor='rgba(0,0,0,0.65)';ex.shadowBlur=base*0.5;ex.shadowOffsetY=base*0.08;
+  lines.forEach((l,li)=>{y+=lh[li];let x=W/2-l.reduce((a,b)=>a+b.w,0)/2;for(const it of l){if(it.show){ex.font=it.font;ex.fillStyle=it.em?'#ffd21f':it.on?'#ffffff':'rgba(255,255,255,0.45)';ex.fillText(it.t,x,y-lh[li]*0.18)}x+=it.w}});
+  ex.shadowColor='transparent';ex.shadowBlur=0;ex.shadowOffsetY=0;
+}
 function drawE(){
   const [W,H]=FMT[seq.fmt]||FMT['9:16'];if(ecv.width!==W||ecv.height!==H){ecv.width=W;ecv.height=H}
   ex.fillStyle='#000';ex.fillRect(0,0,W,H);
   if(ev.readyState>=2&&ev.videoWidth){const vw=ev.videoWidth,vh=ev.videoHeight;
     if(seq.fit==='fit'){bcv.width=Math.round(W/24);bcv.height=Math.round(H/24);const s=Math.max(bcv.width/vw,bcv.height/vh);bx.drawImage(ev,(bcv.width-vw*s)/2,(bcv.height-vh*s)/2,vw*s,vh*s);
       ex.imageSmoothingEnabled=true;ex.drawImage(bcv,0,0,W,H);ex.fillStyle='#0007';ex.fillRect(0,0,W,H);const k=Math.min(W/vw,H/vh);ex.drawImage(ev,(W-vw*k)/2,(H-vh*k)/2,vw*k,vh*k)}
-    else{const k=Math.max(W/vw,H/vh);ex.drawImage(ev,(W-vw*k)/2,(H-vh*k)/2,vw*k,vh*k)}}
-  const txt=capAt(seq.clips[eci],ev.currentTime);
-  if(txt){const fs=Math.round(Math.min(W,H)*0.068);ex.font=`700 ${fs}px "Space Grotesk", Inter, sans-serif`;ex.textAlign='center';ex.textBaseline='middle';ex.lineJoin='round';
-    const words=txt.split(' '),lines=[];let l='';for(const w of words){const tr=l?l+' '+w:w;if(ex.measureText(tr).width>W*0.84&&l){lines.push(l);l=w}else l=tr}lines.push(l);
-    const y0=(seq.pos==='mid'?H*0.5:H*0.76)-(lines.length-1)*fs*0.6;
-    lines.forEach((ln,i)=>{const y=y0+i*fs*1.2;ex.lineWidth=fs*0.2;ex.strokeStyle='#000';ex.strokeText(ln,W/2,y);ex.fillStyle='#fff';ex.fillText(ln,W/2,y)})}
+    else{const z=seq.zoom&&eci%2===1?1.14:1,k=Math.max(W/vw,H/vh)*z;ex.drawImage(ev,(W-vw*k)/2,(H-vh*k)/2-(z>1?H*0.03:0),vw*k,vh*k)}}
+  const cap=capAt(seq.clips[eci],ev.currentTime);if(cap)drawCap(cap,W,H);
 }
 function posNow(){const c=seq.clips[eci];return c?offs(eci)+Math.min(clen(c),Math.max(0,ev.currentTime-c.in)):0}
 function updHead(){const T=total(),p=posNow();$('#ph').style.left=(T?p/T*100:0)+'%';$('#etime').textContent=fmtT(p)+' / '+fmtT(T);if(exporting)$('#eprog').style.width=(T?p/T*100:0)+'%'}
@@ -620,7 +644,7 @@ async function renderEdit(){
   let all=[];try{all=await db.all()}catch{}all.sort((a,b)=>b.created-a.created);
   $('#eadd').innerHTML=all.length?all.map(t=>`<option value="${t.id}">${esc(t.title)} · ${Math.round(t.dur)}s · ${new Date(t.created).toLocaleDateString(undefined,{month:'short',day:'numeric'})}</option>`).join(''):'<option value="">No takes yet</option>';
   seq.clips=seq.clips.filter(c=>all.some(t=>t.id===c.take));if(eci>=seq.clips.length)eci=0;
-  $('#efmt').value=seq.fmt;$('#efit').value=seq.fit;$('#capon').checked=seq.cap;$('#cappos').value=seq.pos;
+  $('#efmt').value=seq.fmt;$('#efit').value=seq.fit;$('#capon').checked=seq.cap;$('#capstyle').value=seq.style;$('#ezoom').checked=seq.zoom;$('#cappos').value=seq.pos;
   const T=total();
   $('#tlclips').innerHTML=seq.clips.map((c,i)=>`<div style="width:${T?clen(c)/T*100:0}%" class="${i===eci?'sel':''}">${esc(c.title)}</div>`).join('');
   $('#eclips').innerHTML=seq.clips.length?seq.clips.map((c,i)=>`<div class="clip${i===eci?' sel':''}" data-i="${i}"><b>${i+1}. ${esc(c.title)}</b><div class="muted">${c.in.toFixed(1)}s to ${c.out.toFixed(1)}s · ${clen(c).toFixed(1)}s</div>
@@ -644,6 +668,7 @@ $('#capscript').onclick=async()=>{const c=seq.clips[eci];if(!c)return;const tk=a
   c.caps=m.filter(x=>x.text).map((x,i)=>({s:+x.t.toFixed(2),e:+((m[i+1]?.t??tk.t.dur)).toFixed(2),t:x.text}));saveQ();renderCaps();drawE();toast('Captions made from your script lines')};
 $('#capon').onchange=e=>{seq.cap=e.target.checked;saveQ();drawE()};
 $('#cappos').onchange=e=>{seq.pos=e.target.value;saveQ();drawE()};
+$('#capstyle').onchange=e=>{seq.style=e.target.value;saveQ();drawE()};$('#ezoom').onchange=e=>{seq.zoom=e.target.checked;saveQ();drawE()};
 $('#efmt').onchange=e=>{seq.fmt=e.target.value;saveQ();drawE()};
 $('#efit').onchange=e=>{seq.fit=e.target.value;saveQ();drawE()};
 $('#eaddbtn').onclick=async()=>{const id=$('#eadd').value;if(!id)return;await addClip(id);renderEdit()};
@@ -718,8 +743,9 @@ Build the tightest good edit:
 - Choose the segments to keep, in playback order, as {take_index, start, end}. Each segment must lie within its take's duration.
 - Drop false starts, flubbed or repeated lines, filler, and dead air. If the same line was delivered in several takes, keep only the best, cleanest delivery.
 - If the speaker read several hook options (see hook_options in the script and "Hook option N" lines), keep only the single strongest, cleanest hook delivery and cut the others.
+- Aim for a finished length of 30 to 45 seconds unless the material clearly needs more; cut asides and restarts hard.
 - Open on the hook. Keep the result natural: cut on caption boundaries, with about 0.15 seconds of padding so words are not clipped.
-- Return corrected captions for the kept material: fix recognition errors using the script where it is clearly what was said, keep the speaker's actual wording otherwise, and keep the original timing (same take_index and take-relative times).
+- Return corrected captions for the kept material: fix recognition errors using the script where it is clearly what was said, keep the speaker's actual wording otherwise, and keep the original timing (same take_index and take-relative times). Split captions into short phrases of about 2 to 6 words, each with its own timing. In the hook's captions and at most one or two other key moments, wrap the single most important word in *asterisks* (for example "usually *lose* to the ones who"); the app shows those words big in yellow script.
 - summary: one or two sentences on what you cut and why.
 - post_caption: a short social post caption in plain conversational English, no emoji. hashtags: 3 to 6 relevant hashtags without the # sign. Do not invent facts, numbers or claims that are not in the video.
 
@@ -742,7 +768,7 @@ ${JSON.stringify(takes.map(({id,...t})=>t),null,1)}`;
 /* export */
 async function startExp(){
   if(!seq.clips.length)return toast('Add a take first');if(!window.MediaRecorder||!ecv.captureStream)return toast('This browser cannot export video');
-  ensureA();ev.pause();eplaying=false;$('#edl').hidden=true;await loadClip(0,0);drawE();
+  ensureA();try{await document.fonts.load('italic 500 80px "Playfair Display"');await document.fonts.load('800 40px Inter')}catch{}ev.pause();eplaying=false;$('#edl').hidden=true;await loadClip(0,0);drawE();
   const st=ecv.captureStream(30);edest?.stream.getAudioTracks().forEach(t=>st.addTrack(t));
   const m=mime();erec=new MediaRecorder(st,{mimeType:m||undefined,videoBitsPerSecond:10e6});echunks=[];
   erec.ondataavailable=e=>e.data.size&&echunks.push(e.data);erec.onstop=saveExp;
@@ -762,9 +788,16 @@ $('#eexp').onclick=()=>{if(exporting){erec.onstop=null;finishExp();$('#estat').t
 
 /* ---------- interview ---------- */
 const BANK=["What's a question your clients ask you almost every week?","What's a common belief in your field that you think is wrong?","Tell me about a recent win for someone you helped. What was the problem and what did you do?","What mistake do people usually make before they come to you?","What do you wish everyone knew before they got started?","What's something about your work that surprises people?","Give me one tip someone could use today.","Why did you get into this work, and what keeps you in it?"];
+const EXAMPLE="Loan officers who lead with price usually lose to the ones who lead with education, clarity, and trust. When a loan officer leads with price, they're always gonna find themselves struggling to earn business, because at the end of the day, winning a client's trust isn't just about price. It's about transparency, clarity, and showing the value that you bring as a loan officer. It's the biggest purchase of a person's life. If it were only about price, everyone would go online and get the cheapest mortgage. Now, don't get me wrong, price is important, but so is experience, as well as education about the transaction. Any loan officer who leads with price will get beat by a loan officer who leads with education and clarity.";
+const STYLE=`House style (from the creator's best-performing video):
+- Hook: one bold, contrarian line that names the audience and sets up a contrast, e.g. "[Audience] who do X usually lose to the ones who do Y." Spoken in under 6 seconds.
+- Body: explain why in plain talk, give one concrete reason or image ("it's the biggest purchase of a person's life"), then add nuance ("Now, don't get me wrong, X matters, but...").
+- Close: restate the thesis in one memorable line instead of a salesy call to action.
+- Finished length: 30 to 45 seconds. Short, punchy sentences, conversational, no jargon, no emoji.`;
 let iv=store.get('iv',{profile:{role:'',aud:'',diff:'',tone:'Friendly and down to earth'},qa:[],q:BANK[0],why:''});
 const saveIv=()=>store.set('iv',iv);
-const PF={role:'#pf-role',aud:'#pf-aud',diff:'#pf-diff',tone:'#pf-tone'};
+const PF={role:'#pf-role',aud:'#pf-aud',diff:'#pf-diff',ex:'#pf-ex',tone:'#pf-tone'};
+if(iv.profile.ex==null)iv.profile.ex=EXAMPLE;
 Object.entries(PF).forEach(([k,sel])=>{$(sel).value=iv.profile[k]||$(sel).value;$(sel).onchange=()=>{iv.profile[k]=$(sel).value.trim();saveIv()}});
 const canAI=()=>!!(sample||getKey());
 function renderIv(){
@@ -782,7 +815,7 @@ async function nextQ(){
     try{const r=await askClaude(`You are interviewing a professional to collect material for short talking-head social videos (30 to 60 seconds each). Ask ONE next question.
 About them: ${JSON.stringify(iv.profile)}
 Interview so far: ${JSON.stringify(iv.qa)}
-Rules: one open question under 25 words, in plain conversational English. Draw out something specific: a real story, a strong opinion, a common mistake, a question their audience asks, or a practical tip. Follow up on an interesting thread in their last answer when there is one, otherwise open a new topic. Never repeat a question. "why" is one short sentence telling them what makes a good answer.`,
+Rules: one open question under 25 words, in plain conversational English. Draw out something specific: a real story, a strong opinion, a common mistake, a question their audience asks, or a practical tip. Follow up on an interesting thread in their last answer when there is one, otherwise open a new topic. Never repeat a question. "why" is one short sentence telling them what makes a good answer. Favour questions that surface a strong opinion or a contrast (what the people who win do differently from the people who lose), since those make the best hooks for this creator.`,
       {type:'object',properties:{question:{type:'string'},why:{type:'string'}},required:['question','why'],additionalProperties:false});
       iv.q=r.question;iv.why=r.why||''}
     catch(e){iv.q=BANK.find(q=>!asked.has(q))||BANK[iv.qa.length%BANK.length];iv.why='';toast('Claude was unavailable, so I used a built-in question')}
@@ -823,7 +856,10 @@ For each video:
 - hooks: exactly 3 different opening lines they will read word for word on camera, each under 25 words, each a different style (question, bold claim, story opener). No clickbait they can't back up.
 - notes: 3 to 5 talking points of under 12 words each, in the order they should say them. These are prompts, not full sentences to read.
 - cta: one short closing line.
-Write in their voice and tone (${iv.profile.tone||'friendly'}), plain spoken English, no emoji, no hashtags. Spread the videos across different answers where possible.`,
+- cta: the closing line, which by default restates the main point memorably.
+Write in their voice and tone (${iv.profile.tone||'friendly'}), plain spoken English, no emoji, no hashtags. Spread the videos across different answers where possible.
+${STYLE}
+${iv.profile.ex?'Example of how they sound (match its rhythm and structure, not its topic):\n'+iv.profile.ex:''}`,
     {type:'object',properties:{videos:{type:'array',items:{type:'object',properties:{title:{type:'string'},pillar:{type:'string'},hooks:{type:'array',items:{type:'string'}},notes:{type:'array',items:{type:'string'}},cta:{type:'string'}},required:['title','pillar','hooks','notes','cta'],additionalProperties:false}}},required:['videos'],additionalProperties:false});
     list=r.videos;used='claude'}catch(e){toast(e?.code===401?'Your API key was rejected, so I used the free builder':'Claude was unavailable, so I used the free builder')}}
   if(!list?.length)list=freeScripts(n);
