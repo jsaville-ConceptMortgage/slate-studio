@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Slate studio recorder</title>
-<meta name="claude:search" content="Slate is a personal video studio: plan a month of short videos on an idea board and calendar, write a hook and key talking points for each, then record yourself in the browser with a teleprompter that scrolls the hook and shows one note at a time. Takes are kept in a library to replay, star and download. Similar to a teleprompter app or creator studio.">
+<meta name="claude:search" content="Slate is a personal video studio: plan a month of short videos on an idea board and calendar, write a hook and key talking points for each, then record yourself in the browser with a teleprompter that scrolls the hook and shows one note at a time. Takes are kept in a library, then joined, trimmed and captioned in a simple video editor with pause cutting and optional Claude smart edits, and exported for Reels, TikTok or YouTube. Similar to a teleprompter app or creator studio.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
@@ -102,6 +102,20 @@ kbd{background:#0d0e10;border:1px solid var(--line);border-radius:4px;padding:0 
 a.btn{display:inline-flex;align-items:center;min-height:40px;padding:0 10px;font-size:14px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--ink);text-decoration:none}
 .star[aria-pressed=true]{background:#ffb020;color:#111;border-color:#ffb020}
 .blank{padding:48px 16px;text-align:center;color:var(--dim);border:1px dashed var(--line);border-radius:14px}
+.tl{position:relative;height:48px;margin-top:10px;background:#0d0e10;border:1px solid var(--line);border-radius:10px;overflow:hidden;cursor:pointer}
+#tlclips{display:flex;height:100%}
+#tlclips div{border-right:2px solid var(--bg);background:#2a3140;font-size:13px;padding:4px 6px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#tlclips div.sel{background:#3b4a66}
+.ph{position:absolute;top:0;bottom:0;width:2px;background:var(--tally);left:0;pointer-events:none}
+.clip{padding:8px 10px;border:1px solid var(--line);border-radius:10px;margin-bottom:6px;cursor:pointer}
+.clip.sel{border-color:var(--chalk)}
+.clip .row button,.cap button,.sm{min-height:36px;padding:0 10px;font-size:14px}
+.cap{display:grid;grid-template-columns:64px 64px minmax(0,1fr) auto;gap:6px;margin-top:6px;align-items:center}
+.cap input{padding:6px 8px}
+#estage{height:min(62vh,680px)}
+.chk{display:flex;gap:8px;align-items:center;color:var(--ink);font-size:15px}
+.chk input{width:22px;height:22px}
+.out{white-space:pre-wrap;background:#0d0e10;border:1px solid var(--line);border-radius:10px;padding:10px;font-size:14px;margin-top:8px}
 .toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--chalk);color:#111;padding:10px 18px;border-radius:10px;font-weight:600;display:none;z-index:9}
 </style>
 </head>
@@ -115,6 +129,7 @@ a.btn{display:inline-flex;align-items:center;min-height:40px;padding:0 10px;font
     <button id="tab-plan" data-v="plan">Plan</button>
     <button id="tab-record" data-v="record">Record</button>
     <button id="tab-takes" data-v="takes">Takes</button>
+    <button id="tab-edit" data-v="edit">Edit</button>
   </nav>
 </header>
 <main>
@@ -175,6 +190,8 @@ a.btn{display:inline-flex;align-items:center;min-height:40px;padding:0 10px;font
           <h3>Frame</h3>
           <div class="seg" id="aspect"><button data-a="9:16">Vertical</button><button data-a="1:1">Square</button><button data-a="16:9">Wide</button></div>
           <div class="row" style="margin-top:8px"><button id="mirrorbtn" aria-pressed="true">Mirror</button><button id="gridbtn" aria-pressed="true">Grid</button><button id="rehearse">Rehearse</button></div>
+          <label class="chk" id="livewrap"><input type="checkbox" id="livecap"> Live captions while recording</label>
+          <p class="muted" style="margin:4px 0 0">Turns your speech into text for captions and smart editing. Uses your browser's speech service: Chrome and Edge send the audio to Google or Microsoft to do this.</p>
           <label for="speed">Prompter speed</label><input id="speed" type="range" min="10" max="120" value="45">
           <label for="fsize">Text size</label><input id="fsize" type="range" min="22" max="64" value="36">
           <label for="cdown">Countdown</label><select id="cdown"><option value="0">Off</option><option value="3" selected>3 seconds</option><option value="5">5 seconds</option></select>
@@ -188,6 +205,61 @@ a.btn{display:inline-flex;align-items:center;min-height:40px;padding:0 10px;font
   <section class="view" id="v-takes">
     <div class="row" style="margin-bottom:14px"><h2 style="font-size:28px;margin-right:auto">Takes</h2><select id="tfilter" style="width:auto"></select><button id="tstar" aria-pressed="false">Starred only</button></div>
     <div class="takes" id="takes"></div>
+  </section>
+  <section class="view" id="v-edit">
+    <div class="rec-wrap">
+      <div>
+        <div class="stage" id="estage">
+          <canvas id="ecv"></canvas>
+          <div class="empty" id="eempty">
+            <h2 style="font-size:30px">Nothing to edit yet</h2>
+            <p class="muted" style="max-width:420px">Press Edit on a take in your Takes library, or add one from the Clips panel. Join several takes, trim them, add captions and export.</p>
+          </div>
+        </div>
+        <div class="tl" id="tl" aria-label="Timeline, click to jump"><div id="tlclips"></div><div class="ph" id="ph"></div></div>
+        <div class="row" style="margin-top:10px">
+          <button class="pri" id="eplay">Play</button><span id="etime" class="muted">0:00 / 0:00</span>
+          <span class="row" style="margin-left:auto"><button id="esetin">Start here</button><button id="esetout">End here</button><button id="esplit">Split here</button></span>
+        </div>
+      </div>
+      <div class="side">
+        <div class="box">
+          <h3>Smart edit</h3>
+          <div class="row"><button id="ecut" style="flex:1">Cut pauses</button><button id="eai" style="flex:1">Smart edit with Claude</button></div>
+          <p class="muted" id="esmart" style="margin:6px 0 0">Cut pauses is free and works on any take. Smart edit reads your captions to drop flubs and repeats, fixes caption typos and writes your post text.</p>
+          <div class="out" id="eaiout" hidden></div>
+          <details id="keybox" style="margin-top:8px"><summary class="muted">Claude API key</summary>
+            <p class="muted">Paste your own Anthropic API key. It is stored only in this browser and sent only to Anthropic. A smart edit typically costs about a cent or two.</p>
+            <input id="ekey" type="password" autocomplete="off" placeholder="sk-ant-…">
+            <div class="row" style="margin-top:6px"><button class="sm" id="ekeysave">Save key</button><button class="sm" id="ekeydel">Forget key</button><span class="muted" id="ekeystat"></span></div>
+          </details>
+        </div>
+        <div class="box">
+          <h3>Clips</h3>
+          <div id="eclips"></div>
+          <div class="row" style="margin-top:8px"><select id="eadd" style="flex:1;width:auto"></select><button id="eaddbtn">Add</button></div>
+          <button id="eclear" class="sm" style="margin-top:8px">Start a new edit</button>
+        </div>
+        <div class="box">
+          <h3>Captions</h3>
+          <div class="row"><label class="chk" style="margin:0"><input type="checkbox" id="capon" checked> Burn in captions</label><select id="cappos" style="width:auto;margin-left:auto"><option value="low">Low</option><option value="mid">Middle</option></select></div>
+          <p class="muted" id="capnote" style="margin:6px 0 0"></p>
+          <div id="caplist"></div>
+          <div class="row" style="margin-top:8px"><button class="sm" id="capadd">Add at playhead</button><button class="sm" id="capscript">Use script lines</button></div>
+        </div>
+        <div class="box">
+          <h3>Export</h3>
+          <label for="efmt" style="margin-top:0">Size</label>
+          <select id="efmt"><option value="9:16">Vertical 1080×1920: Reels, TikTok, Shorts</option><option value="1:1">Square 1080×1080</option><option value="16:9">Wide 1920×1080: YouTube</option></select>
+          <label for="efit">If the take is a different shape</label>
+          <select id="efit"><option value="fill">Crop to fill</option><option value="fit">Fit with blurred background</option></select>
+          <button class="rec" id="eexp" style="width:100%;margin-top:12px">Export video</button>
+          <div class="meter"><i id="eprog"></i></div>
+          <p class="muted" id="estat">Export plays your edit once in real time, so keep this tab open and in front until it finishes.</p>
+          <a class="btn" id="edl" hidden>Download export</a>
+        </div>
+      </div>
+    </div>
   </section>
 </main>
 
@@ -240,9 +312,9 @@ const byId=id=>vids.find(v=>v.id===id);
 /* ---------- tabs ---------- */
 function show(v){view=v;$$('.view').forEach(e=>e.classList.toggle('on',e.id==='v-'+v));$$('nav button').forEach(b=>b.setAttribute('aria-current',b.dataset.v===v));
   if(location.hash!=='#'+v) history.replaceState(null,'','#'+v);
-  if(v==='plan')renderPlan(); if(v==='record')renderRec(); if(v==='takes')renderTakes();}
+  if(v==='plan')renderPlan(); if(v==='record')renderRec(); if(v==='takes')renderTakes();if(v==='edit')renderEdit();}
 $$('nav button').forEach(b=>b.onclick=()=>show(b.dataset.v));
-window.addEventListener('hashchange',()=>{const h=location.hash.slice(1);if(['plan','record','takes'].includes(h)&&h!==view)show(h)});
+window.addEventListener('hashchange',()=>{const h=location.hash.slice(1);if(['plan','record','takes','edit'].includes(h)&&h!==view)show(h)});
 
 /* ---------- plan ---------- */
 let mon=new Date();mon.setDate(1);
@@ -306,14 +378,15 @@ let sample=null;
 $('#aidraft').onclick=async()=>{
   const title=$('#e-title').value.trim();if(!title)return toast('Add a title first');
   $('#aistat').textContent='Drafting…';$('#aidraft').disabled=true;
-  try{const r=await sample.json(`You write scripts for short talking-head videos (30 to 60 seconds) that a person records in front of a teleprompter. Topic: "${title}". Topic group: "${$('#e-pillar').value}". Existing notes from the creator (may be empty): "${$('#e-notes').value}".
-Return JSON only: {"hook": one or two punchy spoken sentences under 30 words, "notes": array of 3 to 5 short talking points of under 10 words each, "cta": short call to action under 8 words}. Plain conversational English, no hashtags, no emoji, no invented statistics.`);
+  try{const r=await askClaude(`You write scripts for short talking-head videos (30 to 60 seconds) that a person records in front of a teleprompter. Topic: "${title}". Topic group: "${$('#e-pillar').value}". Existing notes from the creator (may be empty): "${$('#e-notes').value}".
+Return JSON only: {"hook": one or two punchy spoken sentences under 30 words, "notes": array of 3 to 5 short talking points of under 10 words each, "cta": short call to action under 8 words}. Plain conversational English, no hashtags, no emoji, no invented statistics.`,{type:'object',properties:{hook:{type:'string'},notes:{type:'array',items:{type:'string'}},cta:{type:'string'}},required:['hook','notes','cta'],additionalProperties:false});
     if(r?.hook)$('#e-hook').value=r.hook;if(Array.isArray(r?.notes))$('#e-notes').value=r.notes.join('\n');if(r?.cta)$('#e-cta').value=r.cta;$('#aistat').textContent='Draft added. Edit it in your own words.';
   }catch(e){$('#aistat').textContent=e?.code==='not_granted'?'Claude drafting is off for this page.':'Could not draft right now.'}
   $('#aidraft').disabled=false};
 
 /* ---------- recorder ---------- */
 const cv=$('#cv'),cx=cv.getContext('2d'),cam=document.createElement('video');cam.muted=true;cam.playsInline=true;
+let marks=[],sr=null,srSegs=[],recDur=0;
 let stream=null,actx=null,an=null,rec=null,chunks=[],recOn=false,t0=0,phase=0,phases=[],scrollY=0,lastT=0,rehearsing=false;
 function phasesFor(v){if(!v)return[];const p=[];if(v.hook)p.push({tag:'Hook',text:v.hook,scroll:true});
   v.notes.split('\n').map(s=>s.trim()).filter(Boolean).forEach((n,i,a)=>p.push({tag:`Note ${i+1} of ${a.length}`,text:n}));
@@ -327,7 +400,7 @@ function renderRec(){
 }
 function showPhase(){const p=phases[phase];if(!p)return;$('#ptag').textContent=p.tag;$('#ptext').textContent=p.text;scrollY=0;$('#ptext').style.transform='translateY(0)';
   $$('#notelist li').forEach((l,i)=>l.classList.toggle('cur',i===phase));$('#nextbtn').textContent=phase<phases.length-1?'Next note':'Last note'}
-function step(d){phase=Math.max(0,Math.min(phases.length-1,phase+d));showPhase()}
+function step(d){const p0=phase;phase=Math.max(0,Math.min(phases.length-1,phase+d));showPhase();if(recOn&&phase!==p0)marks.push({t:(performance.now()-t0)/1000,text:phases[phase].text})}
 $('#pick').onchange=e=>{cur=e.target.value;store.set('cur',cur);phase=0;renderRec()};
 $('#editcur').onclick=()=>cur&&openEd(cur);
 $('#nextbtn').onclick=()=>step(1);
@@ -344,6 +417,14 @@ $('#gridbtn').onclick=()=>{set.grid=!set.grid;saveS();applySet()};
 $('#speed').oninput=e=>{set.speed=+e.target.value;saveS()};
 $('#fsize').oninput=e=>{set.fs=+e.target.value;saveS();$('#ptext').style.setProperty('--fs',set.fs+'px')};
 $('#cdown').onchange=e=>{set.cd=e.target.value;saveS()};
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+if(!SR)$('#livewrap').hidden=$('#livewrap').nextElementSibling.hidden=true;
+$('#livecap').checked=!!set.live;$('#livecap').onchange=e=>{set.live=e.target.checked;saveS()};
+function startSR(){srSegs=[];if(!SR||!set.live)return;try{sr=new SR();sr.continuous=true;sr.interimResults=true;sr.lang=navigator.language||'en-US';let st=null;
+  sr.onresult=e=>{const now=(performance.now()-t0)/1000;for(let i=e.resultIndex;i<e.results.length;i++){const r=e.results[i];if(st==null)st=Math.max(0,now-0.8);
+    if(r.isFinal){const t=r[0].transcript.trim();if(t)srSegs.push({s:+st.toFixed(2),e:+Math.max(now,st+0.5).toFixed(2),t});st=null}}};
+  sr.onend=()=>{if(recOn&&sr)try{sr.start()}catch{}};sr.onerror=e=>{if(e.error==='not-allowed'){toast('Live captions were blocked by the browser');sr=null}};sr.start()}catch{sr=null}}
+function stopSR(){if(sr){const x=sr;sr=null;x.onend=null;try{x.stop()}catch{}}}
 
 function sizeCanvas(){
   const vw=cam.videoWidth||1280,vh=cam.videoHeight||720;const [a,b]=set.aspect.split(':').map(Number);
@@ -392,12 +473,13 @@ async function startRec(){
   const out=cv.captureStream(30);stream.getAudioTracks().forEach(t=>out.addTrack(t));
   const m=mime();rec=new MediaRecorder(out,{mimeType:m||undefined,videoBitsPerSecond:8e6});chunks=[];
   rec.ondataavailable=e=>e.data.size&&chunks.push(e.data);
-  rec.onstop=async()=>{const type=rec.mimeType||m||'video/webm';const blob=new Blob(chunks,{type});const dur=(performance.now()-t0)/1000;
-    const v=byId(cur);await db.put({id:uid(),vid:cur,title:v?.title||'Untitled',created:Date.now(),dur,type,star:false,aspect:set.aspect,blob});
+  rec.onstop=async()=>{const type=rec.mimeType||m||'video/webm';const blob=new Blob(chunks,{type});const dur=recDur,mk=marks.slice();
+    if(set.live&&SR)await new Promise(r=>setTimeout(r,1200));
+    const v=byId(cur);await db.put({id:uid(),vid:cur,title:v?.title||'Untitled',created:Date.now(),dur,type,star:false,aspect:set.aspect,marks:mk,caps:srSegs.slice(),script:v?{hook:v.hook,notes:v.notes,cta:v.cta}:null,blob});
     if(v&&(v.status==='idea'||v.status==='scripted')){v.status='filmed';saveV()}toast('Take saved');};
-  rec.start(1000);recOn=true;t0=performance.now();$('#pill').classList.add('live');$('#recbtn').textContent='Stop';
+  rec.start(1000);recOn=true;t0=performance.now();marks=[{t:0,text:phases[phase]?.text||''}];startSR();$('#pill').classList.add('live');$('#recbtn').textContent='Stop';
 }
-function stopRec(){if(!recOn)return;recOn=false;rec.stop();$('#pill').classList.remove('live');$('#recbtn').textContent='Record';$('#clock').textContent='0:00';phase=0;showPhase()}
+function stopRec(){if(!recOn)return;recDur=(performance.now()-t0)/1000;recOn=false;rec.stop();stopSR();$('#pill').classList.remove('live');$('#recbtn').textContent='Record';$('#clock').textContent='0:00';phase=0;showPhase()}
 $('#recbtn').onclick=()=>recOn?stopRec():startRec();
 $('#rehearse').onclick=()=>{rehearsing=!rehearsing;phase=0;showPhase();$('#rehearse').setAttribute('aria-pressed',rehearsing)};
 document.addEventListener('keydown',e=>{if(view!=='record'||$('#dlg').open||/INPUT|TEXTAREA|SELECT/.test(e.target.tagName))return;
@@ -406,7 +488,7 @@ document.addEventListener('keydown',e=>{if(view!=='record'||$('#dlg').open||/INP
 /* ---------- takes (IndexedDB) ---------- */
 const db={open(){return this.p||(this.p=new Promise((res,rej)=>{const r=indexedDB.open('slate',1);r.onupgradeneeded=()=>r.result.createObjectStore('takes',{keyPath:'id'});r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)}))},
   async tx(mode,f){const d=await this.open();return new Promise((res,rej)=>{const t=d.transaction('takes',mode),s=t.objectStore('takes'),q=f(s);t.oncomplete=()=>res(q?.result);t.onerror=()=>rej(t.error)})},
-  put(x){return this.tx('readwrite',s=>s.put(x))},all(){return this.tx('readonly',s=>s.getAll())},del(id){return this.tx('readwrite',s=>s.delete(id))}};
+  put(x){return this.tx('readwrite',s=>s.put(x))},get(id){return this.tx('readonly',s=>s.get(id))},all(){return this.tx('readonly',s=>s.getAll())},del(id){return this.tx('readwrite',s=>s.delete(id))}};
 let urls=[],starOnly=false;
 async function renderTakes(){
   urls.forEach(u=>URL.revokeObjectURL(u));urls=[];
@@ -417,16 +499,211 @@ async function renderTakes(){
   if(!list.length){$('#takes').innerHTML=`<div class="blank" style="grid-column:1/-1"><h3 style="font-size:22px;margin-bottom:6px">No takes yet</h3>Record a video and every take lands here, ready to replay, star and download.</div>`;return}
   $('#takes').innerHTML=list.map(t=>{const u=URL.createObjectURL(t.blob);urls.push(u);const ext=t.type.includes('mp4')?'mp4':'webm';
     const name=(t.title.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'take')+'-'+new Date(t.created).toISOString().slice(0,16).replace(/[:T]/g,'')+'.'+ext;
-    return `<div class="take"><video src="${u}" controls preload="metadata" playsinline></video><div class="m"><b>${esc(t.title)}</b><div class="muted">${new Date(t.created).toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})} · ${Math.round(t.dur)}s · ${esc(t.aspect||'')}</div>
-    <div class="row" style="margin-top:8px"><button class="star" data-star="${t.id}" aria-pressed="${t.star}">${t.star?'Starred':'Star'}</button><a class="btn" href="${u}" download="${esc(name)}">Download</a><button data-del="${t.id}">Delete</button></div></div></div>`}).join('');
+    return `<div class="take"><video src="${u}" controls preload="metadata" playsinline></video><div class="m"><b>${esc(t.title)}</b>${t.edited?' <span class="muted">· edited</span>':''}${t.caps?.length?' <span class="muted">· captions</span>':''}<div class="muted">${new Date(t.created).toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})} · ${Math.round(t.dur)}s · ${esc(t.aspect||'')}</div>
+    <div class="row" style="margin-top:8px"><button class="star" data-star="${t.id}" aria-pressed="${t.star}">${t.star?'Starred':'Star'}</button><a class="btn" href="${u}" download="${esc(name)}">Download</a><button data-edit="${t.id}">Edit</button><button data-del="${t.id}">Delete</button></div></div></div>`}).join('');
 }
 $('#tfilter').onchange=renderTakes;
 $('#tstar').onclick=()=>{starOnly=!starOnly;$('#tstar').setAttribute('aria-pressed',starOnly);renderTakes()};
-$('#takes').onclick=async e=>{const s=e.target.closest('[data-star]'),d=e.target.closest('[data-del]');
+$('#takes').onclick=async e=>{const s=e.target.closest('[data-star]'),d=e.target.closest('[data-del]'),ed=e.target.closest('[data-edit]');
+  if(ed){await addClip(ed.dataset.edit);show('edit');return}
   if(s){const all=await db.all();const t=all.find(x=>x.id===s.dataset.star);t.star=!t.star;await db.put(t);renderTakes()}
-  if(d){if(d.dataset.sure!=='1'){d.dataset.sure='1';d.textContent='Sure?';setTimeout(()=>{d.dataset.sure='';d.textContent='Delete'},3000);return}await db.del(d.dataset.del);renderTakes()}};
+  if(d){if(d.dataset.sure!=='1'){d.dataset.sure='1';d.textContent='Sure?';setTimeout(()=>{d.dataset.sure='';d.textContent='Delete'},3000);return}await db.del(d.dataset.del);seq.clips=seq.clips.filter(c=>c.take!==d.dataset.del);eci=0;saveQ();renderTakes()}};
 
-const h0=location.hash.slice(1);show(['plan','record','takes'].includes(h0)?h0:'plan');
+/* ---------- editor ---------- */
+const ecv=$('#ecv'),ex=ecv.getContext('2d'),ev=document.createElement('video');ev.playsInline=true;ev.preload='auto';
+const bcv=document.createElement('canvas'),bx=bcv.getContext('2d');
+let seq=store.get('seq',{clips:[],fmt:'9:16',fit:'fill',cap:true,pos:'low'});
+const saveQ=()=>store.set('seq',seq);
+const turl=new Map();
+let eci=0,eplaying=false,eloading=false,exporting=false,erec=null,echunks=[],eactx=null,edest=null,elastUrl=null;
+const FMT={'9:16':[1080,1920],'1:1':[1080,1080],'16:9':[1920,1080]};
+const clen=c=>Math.max(0,c.out-c.in), total=()=>seq.clips.reduce((a,c)=>a+clen(c),0), offs=i=>seq.clips.slice(0,i).reduce((a,c)=>a+clen(c),0);
+const fmtT=s=>{s=Math.max(0,s||0);return Math.floor(s/60)+':'+pad(Math.floor(s%60))};
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+async function takeOf(id){if(!turl.has(id)){let t=null;try{t=await db.get(id)}catch{}if(!t)return null;turl.set(id,{t,u:URL.createObjectURL(t.blob)})}return turl.get(id)}
+const once=(el,name,ms)=>new Promise(r=>{let done=false;const f=()=>{if(done)return;done=true;el.removeEventListener(name,f);r()};el.addEventListener(name,f);setTimeout(f,ms)});
+async function addClip(id){const tk=await takeOf(id);if(!tk)return;const t=tk.t;
+  if(!seq.clips.length)seq.fmt=t.aspect||'9:16';
+  seq.clips.push({id:uid(),take:id,vid:t.vid,title:t.title,in:0,out:+(t.dur||0).toFixed(2),caps:(t.caps||[]).map(x=>({...x}))});saveQ();toast('Added to your edit')}
+async function loadClip(i,local=0){
+  const c=seq.clips[i];if(!c)return;eci=i;eloading=true;const tk=await takeOf(c.take);if(!tk){eloading=false;return}
+  if(ev.dataset.u!==tk.u){ev.dataset.u=tk.u;ev.src=tk.u;await once(ev,'loadeddata',4000)}
+  ev.currentTime=Math.max(0,c.in+local);await once(ev,'seeked',1500);eloading=false;drawE();markSel();
+}
+function capAt(c,t){if(!seq.cap||!c)return'';for(const g of c.caps){if(t>=g.s&&t<g.e){const w=g.t.split(/\s+/).filter(Boolean),n=Math.max(1,Math.ceil(w.length/4)),k=Math.min(n-1,Math.floor((t-g.s)/(g.e-g.s)*n));return w.slice(k*4,k*4+4).join(' ')}}return''}
+function drawE(){
+  const [W,H]=FMT[seq.fmt]||FMT['9:16'];if(ecv.width!==W||ecv.height!==H){ecv.width=W;ecv.height=H}
+  ex.fillStyle='#000';ex.fillRect(0,0,W,H);
+  if(ev.readyState>=2&&ev.videoWidth){const vw=ev.videoWidth,vh=ev.videoHeight;
+    if(seq.fit==='fit'){bcv.width=Math.round(W/24);bcv.height=Math.round(H/24);const s=Math.max(bcv.width/vw,bcv.height/vh);bx.drawImage(ev,(bcv.width-vw*s)/2,(bcv.height-vh*s)/2,vw*s,vh*s);
+      ex.imageSmoothingEnabled=true;ex.drawImage(bcv,0,0,W,H);ex.fillStyle='#0007';ex.fillRect(0,0,W,H);const k=Math.min(W/vw,H/vh);ex.drawImage(ev,(W-vw*k)/2,(H-vh*k)/2,vw*k,vh*k)}
+    else{const k=Math.max(W/vw,H/vh);ex.drawImage(ev,(W-vw*k)/2,(H-vh*k)/2,vw*k,vh*k)}}
+  const txt=capAt(seq.clips[eci],ev.currentTime);
+  if(txt){const fs=Math.round(Math.min(W,H)*0.068);ex.font=`700 ${fs}px "Space Grotesk", Inter, sans-serif`;ex.textAlign='center';ex.textBaseline='middle';ex.lineJoin='round';
+    const words=txt.split(' '),lines=[];let l='';for(const w of words){const tr=l?l+' '+w:w;if(ex.measureText(tr).width>W*0.84&&l){lines.push(l);l=w}else l=tr}lines.push(l);
+    const y0=(seq.pos==='mid'?H*0.5:H*0.76)-(lines.length-1)*fs*0.6;
+    lines.forEach((ln,i)=>{const y=y0+i*fs*1.2;ex.lineWidth=fs*0.2;ex.strokeStyle='#000';ex.strokeText(ln,W/2,y);ex.fillStyle='#fff';ex.fillText(ln,W/2,y)})}
+}
+function posNow(){const c=seq.clips[eci];return c?offs(eci)+Math.min(clen(c),Math.max(0,ev.currentTime-c.in)):0}
+function updHead(){const T=total(),p=posNow();$('#ph').style.left=(T?p/T*100:0)+'%';$('#etime').textContent=fmtT(p)+' / '+fmtT(T);if(exporting)$('#eprog').style.width=(T?p/T*100:0)+'%'}
+async function advance(){
+  eloading=true;ev.pause();
+  if(eci<seq.clips.length-1){if(erec?.state==='recording')erec.pause();await loadClip(eci+1,0);if(erec?.state==='paused')erec.resume();if(eplaying)await ev.play().catch(()=>{})}
+  else{eloading=false;eplaying=false;$('#eplay').textContent='Play';if(exporting)finishExp()}
+}
+function eloop(){
+  if(view==='edit'||exporting){const c=seq.clips[eci];
+    if(eplaying&&!eloading&&c&&(ev.currentTime>=c.out-0.03||ev.ended))advance();
+    if(!eloading)drawE();updHead()}
+  requestAnimationFrame(eloop);
+}
+requestAnimationFrame(eloop);
+function ensureA(){if(!eactx){try{eactx=new AudioContext();const src=eactx.createMediaElementSource(ev);edest=eactx.createMediaStreamDestination();src.connect(edest);src.connect(eactx.destination)}catch{}}eactx?.resume?.()}
+function markSel(){$$('#eclips .clip').forEach((e,i)=>e.classList.toggle('sel',i===eci));$$('#tlclips div').forEach((e,i)=>e.classList.toggle('sel',i===eci));renderCaps()}
+async function renderEdit(){
+  let all=[];try{all=await db.all()}catch{}all.sort((a,b)=>b.created-a.created);
+  $('#eadd').innerHTML=all.length?all.map(t=>`<option value="${t.id}">${esc(t.title)} · ${Math.round(t.dur)}s · ${new Date(t.created).toLocaleDateString(undefined,{month:'short',day:'numeric'})}</option>`).join(''):'<option value="">No takes yet</option>';
+  seq.clips=seq.clips.filter(c=>all.some(t=>t.id===c.take));if(eci>=seq.clips.length)eci=0;
+  $('#efmt').value=seq.fmt;$('#efit').value=seq.fit;$('#capon').checked=seq.cap;$('#cappos').value=seq.pos;
+  const T=total();
+  $('#tlclips').innerHTML=seq.clips.map((c,i)=>`<div style="width:${T?clen(c)/T*100:0}%" class="${i===eci?'sel':''}">${esc(c.title)}</div>`).join('');
+  $('#eclips').innerHTML=seq.clips.length?seq.clips.map((c,i)=>`<div class="clip${i===eci?' sel':''}" data-i="${i}"><b>${i+1}. ${esc(c.title)}</b><div class="muted">${c.in.toFixed(1)}s to ${c.out.toFixed(1)}s · ${clen(c).toFixed(1)}s</div>
+    <div class="row" style="margin-top:4px"><button data-up="${i}" aria-label="Move earlier">Up</button><button data-down="${i}" aria-label="Move later">Down</button><button data-rm="${i}">Remove</button></div></div>`).join(''):'<p class="muted">No clips yet.</p>';
+  $('#eempty').style.display=seq.clips.length?'none':'flex';
+  renderCaps();
+  if(seq.clips.length&&!eplaying&&!exporting){const tk=await takeOf(seq.clips[eci].take);if(tk&&ev.dataset.u!==tk.u)await loadClip(eci,0)}
+  drawE();updHead();
+}
+function renderCaps(){const c=seq.clips[eci];
+  if(!c){$('#caplist').innerHTML='';$('#capnote').textContent='';return}
+  const list=c.caps.map((g,k)=>({g,k})).filter(({g})=>g.e>c.in&&g.s<c.out);
+  $('#capnote').textContent=list.length?`Captions for clip ${eci+1}. Times are seconds into the take.`:`Clip ${eci+1} has no captions. Turn on live captions before recording, use your script lines, or add them by hand.`;
+  $('#caplist').innerHTML=list.map(({g,k})=>`<div class="cap"><input aria-label="Start" type="number" step="0.1" data-k="${k}" data-f="s" value="${g.s}"><input aria-label="End" type="number" step="0.1" data-k="${k}" data-f="e" value="${g.e}"><input aria-label="Caption text" data-k="${k}" data-f="t" value="${esc(g.t)}"><button data-ck="${k}" aria-label="Delete caption">Del</button></div>`).join('');
+}
+$('#caplist').onchange=e=>{const i=e.target.closest('[data-k]');if(!i)return;const g=seq.clips[eci].caps[+i.dataset.k];g[i.dataset.f]=i.dataset.f==='t'?i.value:+i.value;saveQ();drawE()};
+$('#caplist').onclick=e=>{const b=e.target.closest('[data-ck]');if(!b)return;seq.clips[eci].caps.splice(+b.dataset.ck,1);saveQ();renderCaps();drawE()};
+$('#capadd').onclick=()=>{const c=seq.clips[eci];if(!c)return;const t=+ev.currentTime.toFixed(1);c.caps.push({s:t,e:+(t+2).toFixed(1),t:'New caption'});c.caps.sort((a,b)=>a.s-b.s);saveQ();renderCaps();drawE()};
+$('#capscript').onclick=async()=>{const c=seq.clips[eci];if(!c)return;const tk=await takeOf(c.take);const m=tk?.t.marks;
+  if(!m?.length)return toast('This take has no script timing. Add captions by hand.');
+  c.caps=m.filter(x=>x.text).map((x,i)=>({s:+x.t.toFixed(2),e:+((m[i+1]?.t??tk.t.dur)).toFixed(2),t:x.text}));saveQ();renderCaps();drawE();toast('Captions made from your script lines')};
+$('#capon').onchange=e=>{seq.cap=e.target.checked;saveQ();drawE()};
+$('#cappos').onchange=e=>{seq.pos=e.target.value;saveQ();drawE()};
+$('#efmt').onchange=e=>{seq.fmt=e.target.value;saveQ();drawE()};
+$('#efit').onchange=e=>{seq.fit=e.target.value;saveQ();drawE()};
+$('#eaddbtn').onclick=async()=>{const id=$('#eadd').value;if(!id)return;await addClip(id);renderEdit()};
+$('#eclear').onclick=()=>{if(exporting)return;ev.pause();eplaying=false;seq.clips=[];eci=0;saveQ();$('#eaiout').hidden=true;renderEdit()};
+$('#eclips').onclick=async e=>{if(exporting)return;const up=e.target.closest('[data-up]'),dn=e.target.closest('[data-down]'),rm=e.target.closest('[data-rm]'),row=e.target.closest('.clip');
+  const sw=(a,b)=>{if(b<0||b>=seq.clips.length)return;[seq.clips[a],seq.clips[b]]=[seq.clips[b],seq.clips[a]];eci=b};
+  if(up)sw(+up.dataset.up,+up.dataset.up-1);else if(dn)sw(+dn.dataset.down,+dn.dataset.down+1);else if(rm){seq.clips.splice(+rm.dataset.rm,1);eci=Math.max(0,Math.min(eci,seq.clips.length-1))}
+  else if(row){ev.pause();eplaying=false;$('#eplay').textContent='Play';await loadClip(+row.dataset.i,0);return}
+  saveQ();ev.dataset.u='';renderEdit()};
+$('#tl').onclick=async e=>{if(exporting||!seq.clips.length)return;const r=$('#tl').getBoundingClientRect(),p=(e.clientX-r.left)/r.width*total();let i=0;while(i<seq.clips.length-1&&offs(i+1)<=p)i++;ev.pause();eplaying=false;$('#eplay').textContent='Play';await loadClip(i,p-offs(i))};
+$('#eplay').onclick=async()=>{if(exporting||!seq.clips.length)return;ensureA();
+  if(eplaying){ev.pause();eplaying=false}else{const c=seq.clips[eci];if(ev.currentTime>=c.out-0.05||ev.currentTime<c.in-0.05){if(eci===seq.clips.length-1&&ev.currentTime>=c.out-0.05)await loadClip(0,0);else await loadClip(eci,0)}
+    eplaying=true;await ev.play().catch(()=>{eplaying=false})}
+  $('#eplay').textContent=eplaying?'Pause':'Play'};
+const curClip=()=>seq.clips[eci];
+$('#esetin').onclick=()=>{const c=curClip();if(!c)return;c.in=+Math.min(ev.currentTime,c.out-0.3).toFixed(2);saveQ();renderEdit()};
+$('#esetout').onclick=()=>{const c=curClip();if(!c)return;c.out=+Math.max(ev.currentTime,c.in+0.3).toFixed(2);saveQ();renderEdit()};
+$('#esplit').onclick=()=>{const c=curClip();if(!c)return;const t=+ev.currentTime.toFixed(2);if(t<=c.in+0.2||t>=c.out-0.2)return toast('Move the playhead inside the clip first');
+  seq.clips.splice(eci+1,0,{...c,id:uid(),in:t,caps:c.caps.map(x=>({...x}))});c.out=t;saveQ();renderEdit();toast('Split. Select a piece and press Remove to cut it.')};
+
+/* free smart edit: cut pauses using the audio level */
+async function speechRanges(take){
+  const buf=await take.blob.arrayBuffer();const ctx=new (window.OfflineAudioContext||window.webkitOfflineAudioContext)(1,44100,44100);
+  const ab=await ctx.decodeAudioData(buf);const d=ab.getChannelData(0),sr=ab.sampleRate,win=Math.round(sr*0.02),rms=[];
+  for(let i=0;i+win<=d.length;i+=win){let a=0;for(let j=i;j<i+win;j++)a+=d[j]*d[j];rms.push(Math.sqrt(a/win))}
+  const sorted=[...rms].sort((a,b)=>a-b),floor=sorted[Math.floor(sorted.length*0.1)]||0,peak=sorted[Math.floor(sorted.length*0.98)]||0;
+  const thr=Math.max(floor*2.5,peak*0.08,0.004),minGap=Math.round(0.5/0.02),pad=0.15;
+  const out=[];let st=null,quiet=0;
+  rms.forEach((v,i)=>{if(v>=thr){if(st==null)st=i;quiet=0}else if(st!=null){quiet++;if(quiet>=minGap){out.push([st*0.02,(i-quiet+1)*0.02]);st=null;quiet=0}}});
+  if(st!=null)out.push([st*0.02,rms.length*0.02]);
+  return out.map(([a,b])=>[Math.max(0,a-pad),Math.min(ab.duration,b+pad)]).reduce((m,r)=>{const l=m[m.length-1];if(l&&r[0]<=l[1])l[1]=r[1];else m.push(r);return m},[]);
+}
+$('#ecut').onclick=async()=>{if(exporting||!seq.clips.length)return;$('#ecut').disabled=true;$('#esmart').textContent='Listening for pauses…';
+  try{const before=total(),next=[];
+    for(const c of seq.clips){const tk=await takeOf(c.take);const rs=(await speechRanges(tk.t)).map(([a,b])=>[Math.max(a,c.in),Math.min(b,c.out)]).filter(([a,b])=>b-a>0.25);
+      if(!rs.length){next.push(c);continue}rs.forEach(([a,b],k)=>next.push({...c,id:k?uid():c.id,in:+a.toFixed(2),out:+b.toFixed(2),caps:c.caps.map(x=>({...x}))}))}
+    seq.clips=next;eci=0;saveQ();ev.dataset.u='';await renderEdit();
+    $('#esmart').textContent=`Cut ${Math.max(0,before-total()).toFixed(1)} seconds of pauses. Press Play to check it. Remove any piece you don't want.`;
+  }catch(e){$('#esmart').textContent='Could not read the audio in this take: '+(e?.message||e)}
+  $('#ecut').disabled=false};
+
+/* Claude: page capability inside claude.ai, otherwise the person's own API key */
+const KEY='slate.apikey';const getKey=()=>{try{return localStorage.getItem(KEY)||''}catch{return''}};
+function keyStat(){$('#ekeystat').textContent=getKey()?'Key saved in this browser':'No key saved';$('#ekey').value=''}
+keyStat();if(getKey())$('#aidraft').hidden=false;
+$('#ekeysave').onclick=()=>{const k=$('#ekey').value.trim();if(!/^sk-ant-/.test(k))return toast('That does not look like an Anthropic key');try{localStorage.setItem(KEY,k)}catch{}keyStat();$('#aidraft').hidden=false;toast('Key saved')};
+$('#ekeydel').onclick=()=>{try{localStorage.removeItem(KEY)}catch{}keyStat();toast('Key removed')};
+async function askClaude(prompt,schema){
+  if(sample){return await sample.json(prompt+'\nReturn only JSON matching this schema: '+JSON.stringify(schema))}
+  const key=getKey();if(!key){const e=new Error('nokey');e.code='nokey';throw e}
+  const r=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:{'content-type':'application/json','x-api-key':key,'anthropic-version':'2026-10-21','anthropic-dangerous-direct-browser-access':'true','anthropic-beta':'server-side-fallback-2026-07-01'},
+    body:JSON.stringify({model:'claude-opus-5-5',max_tokens:16000,fallbacks:'default',output_config:{effort:'medium',format:{type:'json_schema',schema}},messages:[{role:'user',content:prompt}]})});
+  const j=await r.json().catch(()=>({}));
+  if(!r.ok){const e=new Error(j?.error?.message||('HTTP '+r.status));e.code=r.status;throw e}
+  if(j.stop_reason==='refusal')throw new Error('Claude declined this request');
+  const txt=(j.content||[]).filter(b=>b.type==='text').map(b=>b.text).join('');return JSON.parse(txt);
+}
+$('#eai').onclick=async()=>{
+  if(exporting||!seq.clips.length)return;
+  if(!sample&&!getKey()){$('#keybox').open=true;$('#ekey').focus();$('#esmart').textContent='Add your Claude API key below first. Get one at console.anthropic.com under Settings, API keys.';return}
+  const takes=[],idx=new Map();for(const c of seq.clips){if(!idx.has(c.take)){const tk=await takeOf(c.take);idx.set(c.take,takes.length);takes.push({take_index:takes.length,id:c.take,title:tk.t.title,duration:+(tk.t.dur||0).toFixed(2),script:tk.t.script||null,captions:c.caps.map(g=>({start:g.s,end:g.e,text:g.t}))})}}
+  if(!takes.some(t=>t.captions.length)){$('#esmart').textContent='Smart edit needs captions to know what you said. Turn on live captions before recording, or press Use script lines or add captions, then try again. Cut pauses works without them.';return}
+  $('#eai').disabled=true;$('#esmart').textContent='Claude is reviewing your takes…';
+  const schema={type:'object',properties:{
+    segments:{type:'array',items:{type:'object',properties:{take_index:{type:'integer'},start:{type:'number'},end:{type:'number'}},required:['take_index','start','end'],additionalProperties:false}},
+    captions:{type:'array',items:{type:'object',properties:{take_index:{type:'integer'},start:{type:'number'},end:{type:'number'},text:{type:'string'}},required:['take_index','start','end','text'],additionalProperties:false}},
+    summary:{type:'string'},post_caption:{type:'string'},hashtags:{type:'array',items:{type:'string'}}},
+    required:['segments','captions','summary','post_caption','hashtags'],additionalProperties:false};
+  const prompt=`You are editing a short talking-head video for social media (Reels, TikTok, Shorts). Below are one or more raw takes. Each take has timed captions from speech recognition (times in seconds from the start of that take; they are approximate and may contain recognition mistakes) and the script the speaker was reading from.
+
+Build the tightest good edit:
+- Choose the segments to keep, in playback order, as {take_index, start, end}. Each segment must lie within its take's duration.
+- Drop false starts, flubbed or repeated lines, filler, and dead air. If the same line was delivered in several takes, keep only the best, cleanest delivery.
+- Open on the hook. Keep the result natural: cut on caption boundaries, with about 0.15 seconds of padding so words are not clipped.
+- Return corrected captions for the kept material: fix recognition errors using the script where it is clearly what was said, keep the speaker's actual wording otherwise, and keep the original timing (same take_index and take-relative times).
+- summary: one or two sentences on what you cut and why.
+- post_caption: a short social post caption in plain conversational English, no emoji. hashtags: 3 to 6 relevant hashtags without the # sign. Do not invent facts, numbers or claims that are not in the video.
+
+Takes:
+${JSON.stringify(takes.map(({id,...t})=>t),null,1)}`;
+  try{
+    const r=await askClaude(prompt,schema);
+    const segs=(r.segments||[]).filter(s=>takes[s.take_index]&&s.end-s.start>0.2);
+    if(!segs.length)throw new Error('Claude returned no segments');
+    seq.clips=segs.map(s=>{const t=takes[s.take_index];const a=Math.max(0,+s.start),b=Math.min(t.duration||s.end,+s.end);
+      return {id:uid(),take:t.id,vid:null,title:t.title,in:+a.toFixed(2),out:+b.toFixed(2),caps:(r.captions||[]).filter(g=>g.take_index===s.take_index).map(g=>({s:+g.start,e:+g.end,t:g.text}))}});
+    eci=0;saveQ();ev.dataset.u='';await renderEdit();
+    $('#esmart').textContent=r.summary||'Smart edit applied.';
+    const out=$('#eaiout');out.hidden=false;out.textContent='Post caption:\n'+(r.post_caption||'')+'\n\n'+(r.hashtags||[]).map(h=>'#'+String(h).replace(/^#/,'')).join(' ');
+  }catch(e){
+    $('#esmart').textContent=e?.code===401?'Your API key was rejected. Check it under Claude API key.':e?.code==='nokey'?'Add your Claude API key below first.':e?.code===429?'Claude is busy or your account hit a limit. Try again in a minute.':'Smart edit failed: '+(e?.message||e);
+  }
+  $('#eai').disabled=false};
+
+/* export */
+async function startExp(){
+  if(!seq.clips.length)return toast('Add a take first');if(!window.MediaRecorder||!ecv.captureStream)return toast('This browser cannot export video');
+  ensureA();ev.pause();eplaying=false;$('#edl').hidden=true;await loadClip(0,0);drawE();
+  const st=ecv.captureStream(30);edest?.stream.getAudioTracks().forEach(t=>st.addTrack(t));
+  const m=mime();erec=new MediaRecorder(st,{mimeType:m||undefined,videoBitsPerSecond:10e6});echunks=[];
+  erec.ondataavailable=e=>e.data.size&&echunks.push(e.data);erec.onstop=saveExp;
+  exporting=true;$('#eexp').textContent='Cancel export';$('#estat').textContent='Exporting… keep this tab open and in front.';
+  erec.start(1000);eplaying=true;await ev.play().catch(()=>{});
+}
+function finishExp(){exporting=false;eplaying=false;ev.pause();if(erec&&erec.state!=='inactive')erec.stop();$('#eexp').textContent='Export video';$('#eplay').textContent='Play'}
+async function saveExp(){
+  const type=erec.mimeType||'video/webm',blob=new Blob(echunks,{type}),first=seq.clips[0];
+  const title=(first?.title||'Edit').replace(/ \(edited\)$/,'')+' (edited)';
+  await db.put({id:uid(),vid:first?.vid||null,title,created:Date.now(),dur:total(),type,star:false,aspect:seq.fmt,edited:true,blob});
+  if(elastUrl)URL.revokeObjectURL(elastUrl);elastUrl=URL.createObjectURL(blob);
+  const a=$('#edl');a.href=elastUrl;a.download=(title.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'slate-edit')+'.'+(type.includes('mp4')?'mp4':'webm');a.hidden=false;
+  $('#eprog').style.width='100%';$('#estat').textContent=`Done: ${fmtT(total())} ${type.includes('mp4')?'MP4':'WebM'} video, also saved to Takes.`;toast('Export finished');
+}
+$('#eexp').onclick=()=>{if(exporting){erec.onstop=null;finishExp();$('#estat').textContent='Export cancelled.';$('#eprog').style.width='0'}else startExp()};
+
+const h0=location.hash.slice(1);show(['plan','record','takes','edit'].includes(h0)?h0:'plan');
 }
 </script>
 </body>
