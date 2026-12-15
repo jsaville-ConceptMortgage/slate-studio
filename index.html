@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Slate studio recorder</title>
-<meta name="claude:search" content="Slate is a personal video studio: plan a month of short videos on an idea board and calendar, write a hook and key talking points for each, then record yourself in the browser with a teleprompter that scrolls the hook and shows one note at a time. Takes are kept in a library, then joined, trimmed and captioned in a simple video editor with pause cutting and optional Claude smart edits, and exported for Reels, TikTok or YouTube. Similar to a teleprompter app or creator studio.">
+<meta name="claude:search" content="Slate is a personal video studio: answer interview questions and get scripts with several hook options, plan a month of short videos on an idea board and calendar, write a hook and key talking points for each, then record yourself in the browser with a teleprompter that scrolls the hook and shows one note at a time. Takes are kept in a library, then joined, trimmed and captioned in a simple video editor with pause cutting and optional Claude smart edits, and exported for Reels, TikTok or YouTube. Similar to a teleprompter app or creator studio.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
@@ -116,6 +116,20 @@ a.btn{display:inline-flex;align-items:center;min-height:40px;padding:0 10px;font
 .chk{display:flex;gap:8px;align-items:center;color:var(--ink);font-size:15px}
 .chk input{width:22px;height:22px}
 .out{white-space:pre-wrap;background:#0d0e10;border:1px solid var(--line);border-radius:10px;padding:10px;font-size:14px;margin-top:8px}
+.iv{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:20px}
+@media(max-width:900px){.iv{grid-template-columns:minmax(0,1fr)}}
+.qcard{background:var(--chalk);color:#141414;border-radius:18px;padding:clamp(20px,4vw,40px);min-height:360px;display:flex;flex-direction:column;gap:14px}
+.qcard .muted{color:#55524a}
+.qcard h2{font-size:clamp(26px,3.4vw,40px)}
+.qcard textarea{background:#fff;color:#141414;border-color:#cfc8b8;min-height:150px}
+.qcard button{background:#fff;border-color:#cfc8b8;color:#141414}
+.qcard button.pri{background:#141414;color:#fff;border-color:#141414}
+.qcard button[aria-pressed=true]{background:var(--tally);color:#fff;border-color:var(--tally)}
+.dots{display:flex;gap:6px}.dots i{width:10px;height:10px;border-radius:50%;background:#cfc8b8}.dots i.on{background:#141414}
+.qa{border-top:1px solid var(--line);padding:10px 0}.qa b{display:block;font-weight:600}
+.res{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px;margin-top:12px}
+.res ol{margin:6px 0;padding-left:20px}.res li{margin:3px 0}
+.hookopt{display:block;width:100%;text-align:left;margin-top:6px;font-size:14px;padding:8px 10px;min-height:40px}
 .toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--chalk);color:#111;padding:10px 18px;border-radius:10px;font-weight:600;display:none;z-index:9}
 </style>
 </head>
@@ -126,6 +140,7 @@ a.btn{display:inline-flex;align-items:center;min-height:40px;padding:0 10px;font
     <h1>Slate</h1>
   </div>
   <nav>
+    <button id="tab-interview" data-v="interview">Interview</button>
     <button id="tab-plan" data-v="plan">Plan</button>
     <button id="tab-record" data-v="record">Record</button>
     <button id="tab-takes" data-v="takes">Takes</button>
@@ -133,6 +148,42 @@ a.btn{display:inline-flex;align-items:center;min-height:40px;padding:0 10px;font
   </nav>
 </header>
 <main>
+  <section class="view" id="v-interview">
+    <div class="iv">
+      <div>
+        <div class="qcard">
+          <div class="row"><span class="muted" id="qcount">Question 1</span><div class="dots" id="qdots" style="margin-left:auto"></div></div>
+          <h2 id="qtext">What's a question your clients ask you almost every week?</h2>
+          <p class="muted" id="qwhy" style="margin:0"></p>
+          <label for="qans" class="muted" style="margin:0">Your answer. Talk like you would to a client: stories and specifics make the best videos.</label>
+          <textarea id="qans" rows="6"></textarea>
+          <div class="row"><button id="qmic" aria-pressed="false">Speak answer</button><button id="qskip">Skip</button><button class="pri" id="qnext" style="margin-left:auto">Next question</button></div>
+          <p class="muted" id="qstat" style="margin:0"></p>
+        </div>
+        <div class="res" id="ivres" hidden></div>
+      </div>
+      <div class="side">
+        <div class="box">
+          <h3>About you</h3>
+          <p class="muted" style="margin:0">Filled in once, used for every interview.</p>
+          <label for="pf-role">What you do</label><input id="pf-role" placeholder="e.g. Personal trainer in Denver">
+          <label for="pf-aud">Who you help</label><input id="pf-aud" placeholder="e.g. Busy parents over 40">
+          <label for="pf-diff">What makes you different</label><input id="pf-diff">
+          <label for="pf-tone">Tone</label><select id="pf-tone"><option>Friendly and down to earth</option><option>Expert and clear</option><option>Bold and direct</option><option>Calm and reassuring</option></select>
+        </div>
+        <div class="box">
+          <h3>Make scripts</h3>
+          <div class="two"><div><label for="iv-n" style="margin-top:0">Videos</label><select id="iv-n"><option>3</option><option selected>5</option><option>8</option></select></div>
+          <div><label for="iv-per" style="margin-top:0">Posts a week</label><select id="iv-per"><option>1</option><option selected>2</option><option>3</option><option>5</option></select></div></div>
+          <button class="rec" id="ivmake" style="width:100%;margin-top:12px">Write my scripts</button>
+          <p class="muted" id="ivhint" style="margin:6px 0 0">Each video gets three hook options, key notes and a closing line, and lands in your Plan. Read all three hooks when you record and Smart edit keeps the strongest.</p>
+          <button class="sm" id="ivreset" style="margin-top:8px">Start a new interview</button>
+        </div>
+        <div class="box"><h3>Your answers</h3><div id="qalist"><p class="muted">Answers you give appear here.</p></div></div>
+      </div>
+    </div>
+  </section>
+
   <section class="view" id="v-plan">
     <div class="plan">
       <div>
@@ -190,6 +241,7 @@ a.btn{display:inline-flex;align-items:center;min-height:40px;padding:0 10px;font
           <h3>Frame</h3>
           <div class="seg" id="aspect"><button data-a="9:16">Vertical</button><button data-a="1:1">Square</button><button data-a="16:9">Wide</button></div>
           <div class="row" style="margin-top:8px"><button id="mirrorbtn" aria-pressed="true">Mirror</button><button id="gridbtn" aria-pressed="true">Grid</button><button id="rehearse">Rehearse</button></div>
+          <label class="chk"><input type="checkbox" id="allhooks"> Read every hook option</label>
           <label class="chk" id="livewrap"><input type="checkbox" id="livecap"> Live captions while recording</label>
           <p class="muted" style="margin:4px 0 0">Turns your speech into text for captions and smart editing. Uses your browser's speech service: Chrome and Edge send the audio to Google or Microsoft to do this.</p>
           <label for="speed">Prompter speed</label><input id="speed" type="range" min="10" max="120" value="45">
@@ -273,6 +325,7 @@ a.btn{display:inline-flex;align-items:center;min-height:40px;padding:0 10px;font
   <label for="e-pillar">Topic group</label><input id="e-pillar" placeholder="e.g. Tips, Stories, Behind the scenes" list="pillars"><datalist id="pillars"></datalist>
   <label for="e-hook">Hook, read word for word</label><textarea id="e-hook" rows="3"></textarea>
   <div class="row" style="margin-top:6px"><button type="button" id="hookidea">Suggest a hook</button><button type="button" id="aidraft" hidden>Draft with Claude</button><span class="muted" id="aistat"></span></div>
+  <div id="e-hooks"></div>
   <label for="e-notes">Key notes, one per line</label><textarea id="e-notes" rows="5"></textarea>
   <label for="e-cta">Call to action (shown last)</label><input id="e-cta" placeholder="e.g. Follow for part two">
   <div class="row" style="margin-top:18px"><button class="pri" type="button" id="edrec">Save and record</button><button type="submit" id="edsave">Save</button><button type="button" id="eddel" style="margin-left:auto">Delete</button><button type="button" id="edx">Cancel</button></div>
@@ -312,9 +365,9 @@ const byId=id=>vids.find(v=>v.id===id);
 /* ---------- tabs ---------- */
 function show(v){view=v;$$('.view').forEach(e=>e.classList.toggle('on',e.id==='v-'+v));$$('nav button').forEach(b=>b.setAttribute('aria-current',b.dataset.v===v));
   if(location.hash!=='#'+v) history.replaceState(null,'','#'+v);
-  if(v==='plan')renderPlan(); if(v==='record')renderRec(); if(v==='takes')renderTakes();if(v==='edit')renderEdit();}
+  if(v==='plan')renderPlan(); if(v==='record')renderRec(); if(v==='takes')renderTakes();if(v==='edit')renderEdit();if(v==='interview')renderIv();}
 $$('nav button').forEach(b=>b.onclick=()=>show(b.dataset.v));
-window.addEventListener('hashchange',()=>{const h=location.hash.slice(1);if(['plan','record','takes','edit'].includes(h)&&h!==view)show(h)});
+window.addEventListener('hashchange',()=>{const h=location.hash.slice(1);if(['interview','plan','record','takes','edit'].includes(h)&&h!==view)show(h)});
 
 /* ---------- plan ---------- */
 let mon=new Date();mon.setDate(1);
@@ -347,22 +400,24 @@ $('#batchgo').onclick=()=>{
 };
 
 /* ---------- editor ---------- */
-let edId=null;
+let edId=null,edHooks=[];
+function renderHooks(){const cur=$('#e-hook').value.trim();const o=edHooks.filter(h=>h&&h!==cur);$('#e-hooks').innerHTML=o.length?'<label style="margin-top:8px">Other hook options, tap to use</label>'+o.map(h=>`<button type="button" class="hookopt" data-h="${esc(h)}">${esc(h)}</button>`).join(''):''}
 function openEd(id,date){
   edId=id;const v=id?byId(id):{title:'',pillar:'',status:'idea',date:date||'',hook:'',notes:'',cta:''};
   $('#edh').textContent=id?'Edit video':'New video';
   $('#e-title').value=v.title;$('#e-date').value=v.date;$('#e-status').value=v.status;$('#e-pillar').value=v.pillar;
-  $('#e-hook').value=v.hook;$('#e-notes').value=v.notes;$('#e-cta').value=v.cta||'';$('#eddel').hidden=!id;$('#aistat').textContent='';
+  $('#e-hook').value=v.hook;edHooks=(v.hooks||[]).slice();renderHooks();$('#e-notes').value=v.notes;$('#e-cta').value=v.cta||'';$('#eddel').hidden=!id;$('#aistat').textContent='';
   $('#pillars').innerHTML=[...new Set(vids.map(x=>x.pillar).filter(Boolean))].map(p=>`<option value="${esc(p)}">`).join('');
   $('#dlg').showModal();
 }
 function saveEd(){
   const title=$('#e-title').value.trim();if(!title){toast('Give the video a title');return null}
   const d={title,date:$('#e-date').value,status:$('#e-status').value,pillar:$('#e-pillar').value.trim(),hook:$('#e-hook').value.trim(),notes:$('#e-notes').value.trim(),cta:$('#e-cta').value.trim()};
-  if(d.status==='idea'&&d.hook)d.status='scripted';
+  if(d.status==='idea'&&d.hook)d.status='scripted';d.hooks=[...new Set([d.hook,...edHooks].filter(Boolean))];
   let v=edId&&byId(edId);if(v)Object.assign(v,d);else{v={id:uid(),...d};vids.push(v)}
   saveV();$('#dlg').close();if(view==='plan')renderPlan();if(view==='record')renderRec();return v;
 }
+$('#e-hooks').onclick=e=>{const b=e.target.closest('[data-h]');if(!b)return;const old=$('#e-hook').value.trim();if(old&&!edHooks.includes(old))edHooks.unshift(old);$('#e-hook').value=b.dataset.h;renderHooks()};
 $('#ed').onsubmit=e=>{e.preventDefault();saveEd()};
 $('#edx').onclick=()=>$('#dlg').close();
 $('#eddel').onclick=()=>{if($('#eddel').dataset.sure!=='1'){$('#eddel').dataset.sure='1';$('#eddel').textContent='Tap again to delete';setTimeout(()=>{$('#eddel').dataset.sure='';$('#eddel').textContent='Delete'},3000);return}
@@ -388,7 +443,8 @@ Return JSON only: {"hook": one or two punchy spoken sentences under 30 words, "n
 const cv=$('#cv'),cx=cv.getContext('2d'),cam=document.createElement('video');cam.muted=true;cam.playsInline=true;
 let marks=[],sr=null,srSegs=[],recDur=0;
 let stream=null,actx=null,an=null,rec=null,chunks=[],recOn=false,t0=0,phase=0,phases=[],scrollY=0,lastT=0,rehearsing=false;
-function phasesFor(v){if(!v)return[];const p=[];if(v.hook)p.push({tag:'Hook',text:v.hook,scroll:true});
+function phasesFor(v){if(!v)return[];const p=[];const hs=(v.hooks||[]).filter(Boolean);
+  if(set.allhooks!==false&&hs.length>1){const ord=[v.hook,...hs.filter(h=>h!==v.hook)].filter(Boolean);ord.forEach((h,i)=>p.push({tag:`Hook option ${i+1} of ${ord.length}`,text:h,scroll:true}))}else if(v.hook)p.push({tag:'Hook',text:v.hook,scroll:true});
   v.notes.split('\n').map(s=>s.trim()).filter(Boolean).forEach((n,i,a)=>p.push({tag:`Note ${i+1} of ${a.length}`,text:n}));
   if(v.cta)p.push({tag:'Close',text:v.cta});if(!p.length)p.push({tag:'No script yet',text:'Tap “Edit hook and notes” to add a hook.'});return p}
 function renderRec(){
@@ -419,7 +475,7 @@ $('#fsize').oninput=e=>{set.fs=+e.target.value;saveS();$('#ptext').style.setProp
 $('#cdown').onchange=e=>{set.cd=e.target.value;saveS()};
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
 if(!SR)$('#livewrap').hidden=$('#livewrap').nextElementSibling.hidden=true;
-$('#livecap').checked=!!set.live;$('#livecap').onchange=e=>{set.live=e.target.checked;saveS()};
+$('#livecap').checked=!!set.live;$('#allhooks').checked=set.allhooks!==false;$('#allhooks').onchange=e=>{set.allhooks=e.target.checked;saveS();if(!recOn){phase=0;renderRec()}};$('#livecap').onchange=e=>{set.live=e.target.checked;saveS()};
 function startSR(){srSegs=[];if(!SR||!set.live)return;try{sr=new SR();sr.continuous=true;sr.interimResults=true;sr.lang=navigator.language||'en-US';let st=null;
   sr.onresult=e=>{const now=(performance.now()-t0)/1000;for(let i=e.resultIndex;i<e.results.length;i++){const r=e.results[i];if(st==null)st=Math.max(0,now-0.8);
     if(r.isFinal){const t=r[0].transcript.trim();if(t)srSegs.push({s:+st.toFixed(2),e:+Math.max(now,st+0.5).toFixed(2),t});st=null}}};
@@ -475,7 +531,7 @@ async function startRec(){
   rec.ondataavailable=e=>e.data.size&&chunks.push(e.data);
   rec.onstop=async()=>{const type=rec.mimeType||m||'video/webm';const blob=new Blob(chunks,{type});const dur=recDur,mk=marks.slice();
     if(set.live&&SR)await new Promise(r=>setTimeout(r,1200));
-    const v=byId(cur);await db.put({id:uid(),vid:cur,title:v?.title||'Untitled',created:Date.now(),dur,type,star:false,aspect:set.aspect,marks:mk,caps:srSegs.slice(),script:v?{hook:v.hook,notes:v.notes,cta:v.cta}:null,blob});
+    const v=byId(cur);await db.put({id:uid(),vid:cur,title:v?.title||'Untitled',created:Date.now(),dur,type,star:false,aspect:set.aspect,marks:mk,caps:srSegs.slice(),script:v?{hook:v.hook,hook_options:v.hooks||[],notes:v.notes,cta:v.cta}:null,blob});
     if(v&&(v.status==='idea'||v.status==='scripted')){v.status='filmed';saveV()}toast('Take saved');};
   rec.start(1000);recOn=true;t0=performance.now();marks=[{t:0,text:phases[phase]?.text||''}];startSR();$('#pill').classList.add('live');$('#recbtn').textContent='Stop';
 }
@@ -661,6 +717,7 @@ $('#eai').onclick=async()=>{
 Build the tightest good edit:
 - Choose the segments to keep, in playback order, as {take_index, start, end}. Each segment must lie within its take's duration.
 - Drop false starts, flubbed or repeated lines, filler, and dead air. If the same line was delivered in several takes, keep only the best, cleanest delivery.
+- If the speaker read several hook options (see hook_options in the script and "Hook option N" lines), keep only the single strongest, cleanest hook delivery and cut the others.
 - Open on the hook. Keep the result natural: cut on caption boundaries, with about 0.15 seconds of padding so words are not clipped.
 - Return corrected captions for the kept material: fix recognition errors using the script where it is clearly what was said, keep the speaker's actual wording otherwise, and keep the original timing (same take_index and take-relative times).
 - summary: one or two sentences on what you cut and why.
@@ -703,7 +760,84 @@ async function saveExp(){
 }
 $('#eexp').onclick=()=>{if(exporting){erec.onstop=null;finishExp();$('#estat').textContent='Export cancelled.';$('#eprog').style.width='0'}else startExp()};
 
-const h0=location.hash.slice(1);show(['plan','record','takes','edit'].includes(h0)?h0:'plan');
+/* ---------- interview ---------- */
+const BANK=["What's a question your clients ask you almost every week?","What's a common belief in your field that you think is wrong?","Tell me about a recent win for someone you helped. What was the problem and what did you do?","What mistake do people usually make before they come to you?","What do you wish everyone knew before they got started?","What's something about your work that surprises people?","Give me one tip someone could use today.","Why did you get into this work, and what keeps you in it?"];
+let iv=store.get('iv',{profile:{role:'',aud:'',diff:'',tone:'Friendly and down to earth'},qa:[],q:BANK[0],why:''});
+const saveIv=()=>store.set('iv',iv);
+const PF={role:'#pf-role',aud:'#pf-aud',diff:'#pf-diff',tone:'#pf-tone'};
+Object.entries(PF).forEach(([k,sel])=>{$(sel).value=iv.profile[k]||$(sel).value;$(sel).onchange=()=>{iv.profile[k]=$(sel).value.trim();saveIv()}});
+const canAI=()=>!!(sample||getKey());
+function renderIv(){
+  $('#qtext').textContent=iv.q;$('#qwhy').textContent=iv.why||'';const n=iv.qa.length;
+  $('#qcount').textContent=`Question ${n+1}`;$('#qdots').innerHTML=Array.from({length:Math.max(6,n+1)},(_,i)=>`<i class="${i<n?'on':''}"></i>`).join('');
+  $('#qalist').innerHTML=n?iv.qa.map((x,i)=>`<div class="qa"><b>${esc(x.q)}</b><span class="muted">${esc(x.a)}</span> <button class="sm" data-qdel="${i}" style="min-height:32px">Remove</button></div>`).join(''):'<p class="muted">Answers you give appear here.</p>';
+  $('#ivmake').disabled=n<1;
+  $('#qstat').textContent=canAI()?'Claude picks each next question from your answers.':'Using the built-in question list. Add a Claude API key in Edit to get follow-up questions tailored to your answers.';
+}
+$('#qalist').onclick=e=>{const b=e.target.closest('[data-qdel]');if(!b)return;iv.qa.splice(+b.dataset.qdel,1);saveIv();renderIv()};
+async function nextQ(){
+  const asked=new Set(iv.qa.map(x=>x.q));
+  if(canAI()){
+    $('#qnext').disabled=true;$('#qstat').textContent='Thinking of a good follow-up…';
+    try{const r=await askClaude(`You are interviewing a professional to collect material for short talking-head social videos (30 to 60 seconds each). Ask ONE next question.
+About them: ${JSON.stringify(iv.profile)}
+Interview so far: ${JSON.stringify(iv.qa)}
+Rules: one open question under 25 words, in plain conversational English. Draw out something specific: a real story, a strong opinion, a common mistake, a question their audience asks, or a practical tip. Follow up on an interesting thread in their last answer when there is one, otherwise open a new topic. Never repeat a question. "why" is one short sentence telling them what makes a good answer.`,
+      {type:'object',properties:{question:{type:'string'},why:{type:'string'}},required:['question','why'],additionalProperties:false});
+      iv.q=r.question;iv.why=r.why||''}
+    catch(e){iv.q=BANK.find(q=>!asked.has(q))||BANK[iv.qa.length%BANK.length];iv.why='';toast('Claude was unavailable, so I used a built-in question')}
+    $('#qnext').disabled=false;
+  }else{iv.q=BANK.find(q=>!asked.has(q))||'Anything else you want people to know?';iv.why=''}
+  saveIv();renderIv();
+}
+$('#qnext').onclick=async()=>{const a=$('#qans').value.trim();if(!a)return toast('Type or speak an answer, or press Skip');stopDict();iv.qa.push({q:iv.q,a});$('#qans').value='';saveIv();renderIv();await nextQ();$('#qans').focus()};
+$('#qskip').onclick=async()=>{stopDict();iv.qa.push({q:iv.q,a:''});iv.qa.pop();const asked=iv.q;await nextQ();if(iv.q===asked){iv.q=BANK[(BANK.indexOf(asked)+1)%BANK.length];saveIv();renderIv()}};
+$('#ivreset').onclick=()=>{iv.qa=[];iv.q=BANK[0];iv.why='';saveIv();$('#ivres').hidden=true;renderIv()};
+/* dictation for answers */
+let dict=null;
+function stopDict(){if(dict){const d=dict;dict=null;try{d.stop()}catch{}}$('#qmic').setAttribute('aria-pressed','false');$('#qmic').textContent='Speak answer'}
+if(!SR)$('#qmic').hidden=true;
+$('#qmic').onclick=()=>{if(dict)return stopDict();try{dict=new SR();dict.continuous=true;dict.interimResults=true;dict.lang=navigator.language||'en-US';const base=$('#qans').value?$('#qans').value.trim()+' ':'';let fin='';
+  dict.onresult=e=>{let tmp='';for(let i=e.resultIndex;i<e.results.length;i++){const r=e.results[i];if(r.isFinal)fin+=r[0].transcript+' ';else tmp+=r[0].transcript}$('#qans').value=base+fin+tmp};
+  dict.onend=()=>{if(dict)try{dict.start()}catch{stopDict()}};dict.onerror=e=>{if(e.error==='not-allowed'){toast('Microphone blocked for speech');stopDict()}};
+  dict.start();$('#qmic').setAttribute('aria-pressed','true');$('#qmic').textContent='Stop listening'}catch{toast('Speech input is not available in this browser')}};
+/* turn answers into scripts */
+function spread(n,per){const out=[],taken=new Set(vids.map(v=>v.date)),gap=7/per;let d=new Date();d.setDate(d.getDate()+1);let acc=0;
+  for(let i=0;i<n;i++){const day=new Date(d);day.setDate(d.getDate()+Math.round(acc));while(taken.has(ymd(day)))day.setDate(day.getDate()+1);taken.add(ymd(day));out.push(ymd(day));acc+=gap}return out}
+function freeScripts(n){
+  return iv.qa.filter(x=>x.a).slice(0,n).map(x=>{const sents=x.a.split(/(?<=[.!?])\s+|\n+/).map(s=>s.trim()).filter(Boolean);
+    const topic=x.q.replace(/^(what's|what|tell me about|give me|why did you)\s*/i,'').replace(/[?.]$/,'');const t=topic.charAt(0).toLowerCase()+topic.slice(1);
+    const pick=k=>HOOKS[(sents.length+k)%HOOKS.length].replace('{t}',t);
+    return {title:(sents[0]||x.q).slice(0,70),pillar:'',hooks:[pick(0),pick(3),pick(5)],notes:sents.slice(0,5).map(s=>s.length>90?s.slice(0,88)+'…':s),cta:'Follow for more'}});
+}
+$('#ivmake').onclick=async()=>{
+  const n=+$('#iv-n').value,per=+$('#iv-per').value;if(!iv.qa.some(x=>x.a))return toast('Answer at least one question first');
+  $('#ivmake').disabled=true;$('#ivhint').textContent=canAI()?'Claude is writing your scripts…':'Building scripts from your answers…';
+  let list=null,used='free';
+  if(canAI()){try{const r=await askClaude(`Write ${n} short talking-head video scripts (30 to 60 seconds each) for this person, using ONLY the material in their interview answers. Do not invent facts, numbers, results or client stories that are not in the answers.
+About them: ${JSON.stringify(iv.profile)}
+Interview: ${JSON.stringify(iv.qa.filter(x=>x.a))}
+For each video:
+- title: a short working title.
+- pillar: a 1 to 3 word topic group (reuse the same groups across videos).
+- hooks: exactly 3 different opening lines they will read word for word on camera, each under 25 words, each a different style (question, bold claim, story opener). No clickbait they can't back up.
+- notes: 3 to 5 talking points of under 12 words each, in the order they should say them. These are prompts, not full sentences to read.
+- cta: one short closing line.
+Write in their voice and tone (${iv.profile.tone||'friendly'}), plain spoken English, no emoji, no hashtags. Spread the videos across different answers where possible.`,
+    {type:'object',properties:{videos:{type:'array',items:{type:'object',properties:{title:{type:'string'},pillar:{type:'string'},hooks:{type:'array',items:{type:'string'}},notes:{type:'array',items:{type:'string'}},cta:{type:'string'}},required:['title','pillar','hooks','notes','cta'],additionalProperties:false}}},required:['videos'],additionalProperties:false});
+    list=r.videos;used='claude'}catch(e){toast(e?.code===401?'Your API key was rejected, so I used the free builder':'Claude was unavailable, so I used the free builder')}}
+  if(!list?.length)list=freeScripts(n);
+  const dates=spread(list.length,per);
+  const made=list.map((x,i)=>{const hooks=(x.hooks||[]).filter(Boolean);const v={id:uid(),title:x.title||'Untitled',pillar:x.pillar||'',status:'scripted',date:dates[i],hook:hooks[0]||'',hooks,notes:(x.notes||[]).join('\n'),cta:x.cta||''};vids.push(v);return v});
+  saveV();
+  $('#ivres').hidden=false;
+  $('#ivres').innerHTML=`<h3 style="font-size:22px">${made.length} scripts added to your Plan</h3><p class="muted">${used==='claude'?'Written by Claude from your answers.':'Built from your answers with the free builder. Add a Claude API key in Edit for much stronger scripts.'} Each has three hook options. Press Record to film one.</p>`+
+    made.map(v=>`<div class="qa"><b>${esc(v.title)}</b><span class="muted">${esc(parseYmd(v.date).toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric'}))}</span><ol>${v.hooks.map(h=>`<li>${esc(h)}</li>`).join('')}</ol><div class="row"><button class="sm" data-rec="${v.id}">Record</button><button class="sm" data-open="${v.id}">Edit script</button></div></div>`).join('');
+  $('#ivhint').textContent='Each video gets three hook options, key notes and a closing line, and lands in your Plan.';$('#ivmake').disabled=false;
+};
+$('#ivres').onclick=e=>{const r=e.target.closest('[data-rec]'),o=e.target.closest('[data-open]');if(r){cur=r.dataset.rec;store.set('cur',cur);phase=0;show('record')}if(o)openEd(o.dataset.open)};
+
+const h0=location.hash.slice(1);show(['interview','plan','record','takes','edit'].includes(h0)?h0:'interview');
 }
 </script>
 </body>

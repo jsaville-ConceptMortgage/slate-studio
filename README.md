@@ -2,6 +2,7 @@
 
 A free, browser-based studio for short talking-head videos.
 
+- **Interview**: answer questions one at a time (typed or spoken) and get ready-to-record scripts, each with three hook options.
 - **Plan** a month of videos on a calendar and idea board.
 - **Script** each one as a hook plus a few key notes.
 - **Record** with a teleprompter that scrolls the hook, then shows one note at a time (vertical, square or wide framing).
