@@ -130,6 +130,9 @@ a.btn{display:inline-flex;align-items:center;min-height:40px;padding:0 10px;font
 .res{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px;margin-top:12px}
 .res ol{margin:6px 0;padding-left:20px}.res li{margin:3px 0}
 .hookopt{display:block;width:100%;text-align:left;margin-top:6px;font-size:14px;padding:8px 10px;min-height:40px}
+.bmark{position:absolute;top:0;height:8px;background:#ffd21f;border-radius:0 0 3px 3px;pointer-events:none}
+.brow{display:grid;grid-template-columns:minmax(0,1fr) 70px 70px auto;gap:6px;align-items:center;margin-top:6px;font-size:14px}
+.brow input{padding:6px 8px}.brow span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--chalk);color:#111;padding:10px 18px;border-radius:10px;font-weight:600;display:none;z-index:9}
 </style>
 </head>
@@ -269,7 +272,7 @@ a.btn{display:inline-flex;align-items:center;min-height:40px;padding:0 10px;font
             <p class="muted" style="max-width:420px">Press Edit on a take in your Takes library, or add one from the Clips panel. Join several takes, trim them, add captions and export.</p>
           </div>
         </div>
-        <div class="tl" id="tl" aria-label="Timeline, click to jump"><div id="tlclips"></div><div class="ph" id="ph"></div></div>
+        <div class="tl" id="tl" aria-label="Timeline, click to jump"><div id="tlclips"></div><div id="tlb"></div><div class="ph" id="ph"></div></div>
         <div class="row" style="margin-top:10px">
           <button class="pri" id="eplay">Play</button><span id="etime" class="muted">0:00 / 0:00</span>
           <span class="row" style="margin-left:auto"><button id="esetin">Start here</button><button id="esetout">End here</button><button id="esplit">Split here</button></span>
@@ -292,6 +295,14 @@ a.btn{display:inline-flex;align-items:center;min-height:40px;padding:0 10px;font
           <div id="eclips"></div>
           <div class="row" style="margin-top:8px"><select id="eadd" style="flex:1;width:auto"></select><button id="eaddbtn">Add</button></div>
           <button id="eclear" class="sm" style="margin-top:8px">Start a new edit</button>
+        </div>
+        <div class="box">
+          <h3>B-roll</h3>
+          <p class="muted" style="margin:0">Cover part of the video with your own clip or photo while your voice keeps playing. Captions stay on top.</p>
+          <div id="blist"></div>
+          <div class="row" style="margin-top:8px"><label class="btn" for="badd" style="cursor:pointer">Add at playhead</label><input id="badd" type="file" accept="video/*,image/*" hidden>
+          <label for="blen" class="muted" style="margin:0">Length</label><select id="blen" style="width:auto"><option value="2">2s</option><option value="3" selected>3s</option><option value="4">4s</option><option value="6">6s</option></select></div>
+          <p class="muted" style="margin:6px 0 0">Free stock clips: pexels.com/videos and pixabay.com/videos. Download one, then add it here.</p>
         </div>
         <div class="box">
           <h3>Captions</h3>
@@ -555,7 +566,7 @@ async function renderTakes(){
   let all=[];try{all=await db.all()}catch{}
   const f=$('#tfilter').value||'all';
   $('#tfilter').innerHTML=`<option value="all">All videos</option>`+vids.map(v=>`<option value="${v.id}">${esc(v.title)}</option>`).join('');$('#tfilter').value=vids.some(v=>v.id===f)?f:'all';
-  let list=all.sort((a,b)=>b.created-a.created);if($('#tfilter').value!=='all')list=list.filter(t=>t.vid===$('#tfilter').value);if(starOnly)list=list.filter(t=>t.star);
+  let list=all.filter(t=>t.kind!=='broll').sort((a,b)=>b.created-a.created);if($('#tfilter').value!=='all')list=list.filter(t=>t.vid===$('#tfilter').value);if(starOnly)list=list.filter(t=>t.star);
   if(!list.length){$('#takes').innerHTML=`<div class="blank" style="grid-column:1/-1"><h3 style="font-size:22px;margin-bottom:6px">No takes yet</h3>Record a video and every take lands here, ready to replay, star and download.</div>`;return}
   $('#takes').innerHTML=list.map(t=>{const u=URL.createObjectURL(t.blob);urls.push(u);const ext=t.type.includes('mp4')?'mp4':'webm';
     const name=(t.title.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'take')+'-'+new Date(t.created).toISOString().slice(0,16).replace(/[:T]/g,'')+'.'+ext;
@@ -576,7 +587,7 @@ $('#takes').onclick=async e=>{const s=e.target.closest('[data-star]'),d=e.target
 /* ---------- editor ---------- */
 const ecv=$('#ecv'),ex=ecv.getContext('2d'),ev=document.createElement('video');ev.playsInline=true;ev.preload='auto';
 const bcv=document.createElement('canvas'),bx=bcv.getContext('2d');
-let seq=store.get('seq',{clips:[],fmt:'9:16',fit:'fill',cap:true,pos:'low'});if(!seq.style)seq.style='bold';if(seq.zoom==null)seq.zoom=true;
+let seq=store.get('seq',{clips:[],fmt:'9:16',fit:'fill',cap:true,pos:'low'});if(!seq.style)seq.style='bold';if(!seq.broll)seq.broll=[];if(seq.zoom==null)seq.zoom=true;
 const saveQ=()=>store.set('seq',seq);
 const turl=new Map();
 let eci=0,eplaying=false,eloading=false,exporting=false,erec=null,echunks=[],eactx=null,edest=null,elastUrl=null;
@@ -622,6 +633,7 @@ function drawE(){
     if(seq.fit==='fit'){bcv.width=Math.round(W/24);bcv.height=Math.round(H/24);const s=Math.max(bcv.width/vw,bcv.height/vh);bx.drawImage(ev,(bcv.width-vw*s)/2,(bcv.height-vh*s)/2,vw*s,vh*s);
       ex.imageSmoothingEnabled=true;ex.drawImage(bcv,0,0,W,H);ex.fillStyle='#0007';ex.fillRect(0,0,W,H);const k=Math.min(W/vw,H/vh);ex.drawImage(ev,(W-vw*k)/2,(H-vh*k)/2,vw*k,vh*k)}
     else{const z=seq.zoom&&eci%2===1?1.14:1,k=Math.max(W/vw,H/vh)*z;ex.drawImage(ev,(W-vw*k)/2,(H-vh*k)/2-(z>1?H*0.03:0),vw*k,vh*k)}}
+  drawB(W,H);
   const cap=capAt(seq.clips[eci],ev.currentTime);if(cap)drawCap(cap,W,H);
 }
 function posNow(){const c=seq.clips[eci];return c?offs(eci)+Math.min(clen(c),Math.max(0,ev.currentTime-c.in)):0}
@@ -641,7 +653,7 @@ requestAnimationFrame(eloop);
 function ensureA(){if(!eactx){try{eactx=new AudioContext();const src=eactx.createMediaElementSource(ev);edest=eactx.createMediaStreamDestination();src.connect(edest);src.connect(eactx.destination)}catch{}}eactx?.resume?.()}
 function markSel(){$$('#eclips .clip').forEach((e,i)=>e.classList.toggle('sel',i===eci));$$('#tlclips div').forEach((e,i)=>e.classList.toggle('sel',i===eci));renderCaps()}
 async function renderEdit(){
-  let all=[];try{all=await db.all()}catch{}all.sort((a,b)=>b.created-a.created);
+  let all=[];try{all=(await db.all()).filter(t=>t.kind!=='broll')}catch{}all.sort((a,b)=>b.created-a.created);
   $('#eadd').innerHTML=all.length?all.map(t=>`<option value="${t.id}">${esc(t.title)} · ${Math.round(t.dur)}s · ${new Date(t.created).toLocaleDateString(undefined,{month:'short',day:'numeric'})}</option>`).join(''):'<option value="">No takes yet</option>';
   seq.clips=seq.clips.filter(c=>all.some(t=>t.id===c.take));if(eci>=seq.clips.length)eci=0;
   $('#efmt').value=seq.fmt;$('#efit').value=seq.fit;$('#capon').checked=seq.cap;$('#capstyle').value=seq.style;$('#ezoom').checked=seq.zoom;$('#cappos').value=seq.pos;
@@ -650,7 +662,7 @@ async function renderEdit(){
   $('#eclips').innerHTML=seq.clips.length?seq.clips.map((c,i)=>`<div class="clip${i===eci?' sel':''}" data-i="${i}"><b>${i+1}. ${esc(c.title)}</b><div class="muted">${c.in.toFixed(1)}s to ${c.out.toFixed(1)}s · ${clen(c).toFixed(1)}s</div>
     <div class="row" style="margin-top:4px"><button data-up="${i}" aria-label="Move earlier">Up</button><button data-down="${i}" aria-label="Move later">Down</button><button data-rm="${i}">Remove</button></div></div>`).join(''):'<p class="muted">No clips yet.</p>';
   $('#eempty').style.display=seq.clips.length?'none':'flex';
-  renderCaps();
+  renderCaps();renderB();
   if(seq.clips.length&&!eplaying&&!exporting){const tk=await takeOf(seq.clips[eci].take);if(tk&&ev.dataset.u!==tk.u)await loadClip(eci,0)}
   drawE();updHead();
 }
@@ -672,7 +684,7 @@ $('#capstyle').onchange=e=>{seq.style=e.target.value;saveQ();drawE()};$('#ezoom'
 $('#efmt').onchange=e=>{seq.fmt=e.target.value;saveQ();drawE()};
 $('#efit').onchange=e=>{seq.fit=e.target.value;saveQ();drawE()};
 $('#eaddbtn').onclick=async()=>{const id=$('#eadd').value;if(!id)return;await addClip(id);renderEdit()};
-$('#eclear').onclick=()=>{if(exporting)return;ev.pause();eplaying=false;seq.clips=[];eci=0;saveQ();$('#eaiout').hidden=true;renderEdit()};
+$('#eclear').onclick=()=>{if(exporting)return;ev.pause();eplaying=false;seq.clips=[];seq.broll=[];eci=0;saveQ();$('#eaiout').hidden=true;renderEdit()};
 $('#eclips').onclick=async e=>{if(exporting)return;const up=e.target.closest('[data-up]'),dn=e.target.closest('[data-down]'),rm=e.target.closest('[data-rm]'),row=e.target.closest('.clip');
   const sw=(a,b)=>{if(b<0||b>=seq.clips.length)return;[seq.clips[a],seq.clips[b]]=[seq.clips[b],seq.clips[a]];eci=b};
   if(up)sw(+up.dataset.up,+up.dataset.up-1);else if(dn)sw(+dn.dataset.down,+dn.dataset.down+1);else if(rm){seq.clips.splice(+rm.dataset.rm,1);eci=Math.max(0,Math.min(eci,seq.clips.length-1))}
@@ -688,6 +700,37 @@ $('#esetin').onclick=()=>{const c=curClip();if(!c)return;c.in=+Math.min(ev.curre
 $('#esetout').onclick=()=>{const c=curClip();if(!c)return;c.out=+Math.max(ev.currentTime,c.in+0.3).toFixed(2);saveQ();renderEdit()};
 $('#esplit').onclick=()=>{const c=curClip();if(!c)return;const t=+ev.currentTime.toFixed(2);if(t<=c.in+0.2||t>=c.out-0.2)return toast('Move the playhead inside the clip first');
   seq.clips.splice(eci+1,0,{...c,id:uid(),in:t,caps:c.caps.map(x=>({...x}))});c.out=t;saveQ();renderEdit();toast('Split. Select a piece and press Remove to cut it.')};
+
+
+/* b-roll */
+const bels=new Map();
+async function bEl(b){if(bels.has(b.id))return bels.get(b.id);const tk=await takeOf(b.asset);if(!tk)return null;let el;
+  if(tk.t.btype==='image'){el=new Image();el.src=tk.u;await el.decode().catch(()=>{})}else{el=document.createElement('video');el.muted=true;el.playsInline=true;el.preload='auto';el.src=tk.u;await once(el,'loadeddata',4000)}
+  bels.set(b.id,el);return el}
+function activeB(p){return seq.broll.find(b=>p>=b.start&&p<b.start+b.dur)}
+function drawB(W,H){
+  const p=posNow(),b=activeB(p);
+  for(const [id,el] of bels)if(el.tagName==='VIDEO'&&(!b||b.id!==id)&&!el.paused)el.pause();
+  if(!b)return;const el=bels.get(b.id);if(!el){bEl(b);return}
+  const local=p-b.start,isV=el.tagName==='VIDEO';
+  if(isV){if(eplaying&&!eloading){if(el.paused)el.play().catch(()=>{});if(Math.abs(el.currentTime-local)>0.35)el.currentTime=local}else{if(!el.paused)el.pause();if(Math.abs(el.currentTime-local)>0.1)el.currentTime=local}}
+  const vw=isV?el.videoWidth:el.naturalWidth,vh=isV?el.videoHeight:el.naturalHeight;if(!vw||!vh)return;
+  const z=isV?1:1+0.08*Math.min(1,local/b.dur),k=Math.max(W/vw,H/vh)*z;
+  const fade=Math.min(1,local/0.15,(b.dur-local)/0.15);ex.globalAlpha=Math.max(0,fade);ex.drawImage(el,(W-vw*k)/2,(H-vh*k)/2,vw*k,vh*k);ex.globalAlpha=1;
+}
+function renderB(){
+  const T=total();$('#tlb').innerHTML=seq.broll.map(b=>`<div class="bmark" style="left:${T?b.start/T*100:0}%;width:${T?b.dur/T*100:0}%"></div>`).join('');
+  $('#blist').innerHTML=seq.broll.length?seq.broll.map((b,i)=>`<div class="brow"><span title="${esc(b.name)}">${esc(b.name)}</span><input aria-label="Starts at second" type="number" step="0.1" min="0" data-b="${i}" data-f="start" value="${b.start}"><input aria-label="Length in seconds" type="number" step="0.1" min="0.5" data-b="${i}" data-f="dur" value="${b.dur}"><button class="sm" data-brm="${i}">Del</button></div>`).join(''):'<p class="muted" style="margin:6px 0 0">None yet.</p>';
+  seq.broll.forEach(b=>bEl(b));
+}
+$('#blist').onchange=e=>{const i=e.target.closest('[data-b]');if(!i)return;const b=seq.broll[+i.dataset.b];b[i.dataset.f]=Math.max(i.dataset.f==='dur'?0.5:0,+i.value||0);seq.broll.sort((a,c)=>a.start-c.start);saveQ();renderB();drawE()};
+$('#blist').onclick=e=>{const r=e.target.closest('[data-brm]');if(!r)return;const b=seq.broll.splice(+r.dataset.brm,1)[0];bels.delete(b.id);saveQ();renderB();drawE()};
+$('#badd').onclick=e=>{if(!seq.clips.length){e.preventDefault();toast('Add a clip to your edit first')}};
+$('#badd').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;const img=f.type.startsWith('image/');let dur=+$('#blen').value;
+  if(!img){const u=URL.createObjectURL(f),v=document.createElement('video');v.preload='metadata';v.src=u;await new Promise(r=>{v.onloadedmetadata=r;v.onerror=r;setTimeout(r,6000)});if(isFinite(v.duration)&&v.duration>0.5)dur=Math.min(dur,v.duration);URL.revokeObjectURL(u)}
+  const id=uid();await db.put({id,kind:'broll',btype:img?'image':'video',title:f.name,created:Date.now(),dur:0,type:f.type,blob:f});
+  const start=+Math.min(posNow(),Math.max(0,total()-dur)).toFixed(1);
+  seq.broll.push({id:uid(),asset:id,name:f.name.replace(/\.[^.]+$/,''),start,dur:+dur.toFixed(1)});seq.broll.sort((a,c)=>a.start-c.start);saveQ();renderB();toast('B-roll added at '+fmtT(start))};
 
 /* free smart edit: cut pauses using the audio level */
 async function speechRanges(take){
@@ -735,8 +778,8 @@ $('#eai').onclick=async()=>{
   const schema={type:'object',properties:{
     segments:{type:'array',items:{type:'object',properties:{take_index:{type:'integer'},start:{type:'number'},end:{type:'number'}},required:['take_index','start','end'],additionalProperties:false}},
     captions:{type:'array',items:{type:'object',properties:{take_index:{type:'integer'},start:{type:'number'},end:{type:'number'},text:{type:'string'}},required:['take_index','start','end','text'],additionalProperties:false}},
-    summary:{type:'string'},post_caption:{type:'string'},hashtags:{type:'array',items:{type:'string'}}},
-    required:['segments','captions','summary','post_caption','hashtags'],additionalProperties:false};
+    summary:{type:'string'},post_caption:{type:'string'},hashtags:{type:'array',items:{type:'string'}},broll_ideas:{type:'array',items:{type:'object',properties:{during:{type:'string'},idea:{type:'string'}},required:['during','idea'],additionalProperties:false}}},
+    required:['segments','captions','summary','post_caption','hashtags','broll_ideas'],additionalProperties:false};
   const prompt=`You are editing a short talking-head video for social media (Reels, TikTok, Shorts). Below are one or more raw takes. Each take has timed captions from speech recognition (times in seconds from the start of that take; they are approximate and may contain recognition mistakes) and the script the speaker was reading from.
 
 Build the tightest good edit:
@@ -747,6 +790,7 @@ Build the tightest good edit:
 - Open on the hook. Keep the result natural: cut on caption boundaries, with about 0.15 seconds of padding so words are not clipped.
 - Return corrected captions for the kept material: fix recognition errors using the script where it is clearly what was said, keep the speaker's actual wording otherwise, and keep the original timing (same take_index and take-relative times). Split captions into short phrases of about 2 to 6 words, each with its own timing. In the hook's captions and at most one or two other key moments, wrap the single most important word in *asterisks* (for example "usually *lose* to the ones who"); the app shows those words big in yellow script.
 - summary: one or two sentences on what you cut and why.
+- broll_ideas: 1 to 3 places where a 2 to 4 second cutaway shot would help (never during the hook). "during" quotes the few words being said; "idea" is a simple, easy-to-find stock shot such as "close-up of someone signing mortgage papers".
 - post_caption: a short social post caption in plain conversational English, no emoji. hashtags: 3 to 6 relevant hashtags without the # sign. Do not invent facts, numbers or claims that are not in the video.
 
 Takes:
@@ -759,7 +803,7 @@ ${JSON.stringify(takes.map(({id,...t})=>t),null,1)}`;
       return {id:uid(),take:t.id,vid:null,title:t.title,in:+a.toFixed(2),out:+b.toFixed(2),caps:(r.captions||[]).filter(g=>g.take_index===s.take_index).map(g=>({s:+g.start,e:+g.end,t:g.text}))}});
     eci=0;saveQ();ev.dataset.u='';await renderEdit();
     $('#esmart').textContent=r.summary||'Smart edit applied.';
-    const out=$('#eaiout');out.hidden=false;out.textContent='Post caption:\n'+(r.post_caption||'')+'\n\n'+(r.hashtags||[]).map(h=>'#'+String(h).replace(/^#/,'')).join(' ');
+    const out=$('#eaiout');out.hidden=false;out.textContent='Post caption:\n'+(r.post_caption||'')+'\n\n'+(r.hashtags||[]).map(h=>'#'+String(h).replace(/^#/,'')).join(' ')+((r.broll_ideas||[]).length?'\n\nB-roll ideas:\n'+r.broll_ideas.map(b=>'• "'+b.during+'": '+b.idea).join('\n'):'');
   }catch(e){
     $('#esmart').textContent=e?.code===401?'Your API key was rejected. Check it under Claude API key.':e?.code==='nokey'?'Add your Claude API key below first.':e?.code===429?'Claude is busy or your account hit a limit. Try again in a minute.':'Smart edit failed: '+(e?.message||e);
   }
